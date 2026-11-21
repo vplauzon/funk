@@ -1,5 +1,6 @@
 ﻿using Funk.Parsing;
 using Funk.Runtime.Core;
+using System.Collections.Immutable;
 
 namespace Funk.Runtime
 {
@@ -53,7 +54,11 @@ namespace Funk.Runtime
                 .Index()
                 .Select(p => new FunctionDeclarationItem(
                     p.Index,
-                    new FunctionDeclaration(p.Item.Name),
+                    new FunctionDeclaration(
+                        p.Item.Name,
+                        p.Item.Parameters
+                        .Select(pn => new FunctionParameterDeclaration(pn.Id))
+                        .ToImmutableList()),
                     new FunctionLibrary(
                         string.Empty,
                         Array.Empty<string>(),
