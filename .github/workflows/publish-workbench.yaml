@@ -31,12 +31,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: funk-infrastructure
+      group: funk-publish-workbench
       cancel-in-progress: false
       queue: max
     permissions:
       contents: read
       id-token: write
+    outputs:
+      image_tag: ${{ steps.push.outputs.image_tag }}
     env:
       ACR_NAME: ${{ vars.ACR_NAME }}
       SOURCE_SHA: ${{ github.sha }}
@@ -73,6 +75,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Build and push Workbench image
+        id: push
         shell: bash
         run: |
           set -euo pipefail
@@ -86,6 +89,7 @@ jobs:
           docker build --pull --file deployment/Dockerfile --tag "$image" \
             --label "org.opencontainers.image.version=$IMAGE_TAG" "$RUNNER_TEMP/workbench-publish"
           docker push "$image"
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish latest only if the build is still current
@@ -113,6 +117,24 @@ jobs:
             echo "Newer changes exist on main; leaving latest unchanged." \
               >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  cleanup:
+    needs: publish-image
+    environment: prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: funk-infrastructure
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      IMAGE_TAG: ${{ needs.publish-image.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Log into Azure with the infrastructure deployment identity
         uses: azure/login@v2
