@@ -1,0 +1,100 @@
+name: publish-storage-api
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - code/Funk.StorageApi/**
+      - code/Directory.Build.*
+      - code/Directory.Packages.props
+      - Directory.Build.*
+      - Directory.Packages.props
+      - global.json
+      - NuGet.Config
+      - deployment/StorageApi.Dockerfile
+      - .github/workflows/publish-storage-api.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  publish-image:
+    if: github.ref == 'refs/heads/main'
+    environment: prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: funk-publish-storage-api
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      SOURCE_SHA: ${{ github.sha }}
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish Storage API
+        shell: bash
+        run: |
+          dotnet publish code/Funk.StorageApi/Funk.StorageApi.csproj \
+            --configuration Release \
+            --output "$RUNNER_TEMP/storage-api-publish" \
+            /p:UseAppHost=false
+
+      - name: Log into Azure with the registry publishing identity
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.ACR_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push Storage API image
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ACR_NAME" ]]; then
+            echo "Set ACR_NAME in the prod GitHub environment before publishing." >&2
+            exit 1
+          fi
+          login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
+          az acr login --name "$ACR_NAME"
+          image="$login_server/funk-storage-api:$IMAGE_TAG"
+          docker build --pull --file deployment/StorageApi.Dockerfile --tag "$image" \
+            --label "org.opencontainers.image.version=$IMAGE_TAG" "$RUNNER_TEMP/storage-api-publish"
+          docker push "$image"
+          echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish latest only if the build is still current
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          if git diff --quiet "$SOURCE_SHA" FETCH_HEAD -- \
+            code/Funk.StorageApi 'code/Directory.Build.*' code/Directory.Packages.props \
+            'Directory.Build.*' Directory.Packages.props global.json NuGet.Config \
+            deployment/StorageApi.Dockerfile .github/workflows/publish-storage-api.yaml; then
+            login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
+            docker tag "$login_server/funk-storage-api:$IMAGE_TAG" "$login_server/funk-storage-api:latest"
+            docker push "$login_server/funk-storage-api:latest"
+            echo "Published Storage API latest. Run Deploy Funk to Azure to deploy it." \
+              >> "$GITHUB_STEP_SUMMARY"
+          else
+            status=$?
+            if [[ "$status" -ne 1 ]]; then
+              echo "Could not compare the build with main." >&2
+              exit "$status"
+            fi
+            echo "Newer Storage API changes exist on main; leaving latest unchanged." \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
