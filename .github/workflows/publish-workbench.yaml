@@ -17,6 +17,8 @@ on:
       - global.json
       - NuGet.Config
       - deployment/Dockerfile
+      - deployment/prune_registry_images.py
+      - deployment/test_prune_registry_images.py
       - .github/workflows/publish-workbench.yaml
 
 permissions:
@@ -29,8 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: funk-publish-workbench
+      group: funk-infrastructure
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write
@@ -50,6 +53,9 @@ jobs:
 
       - name: Test Workbench dependencies
         run: dotnet test code/Funk.UnitTest/Funk.UnitTest.csproj --configuration Release
+
+      - name: Test registry retention
+        run: python -m unittest discover -s deployment -p test_prune_registry_images.py
 
       - name: Publish Workbench
         shell: bash
@@ -91,7 +97,8 @@ jobs:
             code/Funk.Workbench code/Funk.Workbench.JsInteropLayer code/Funk.Runtime \
             code/Funk.Parsing code/Funk.UnitTest 'code/Directory.Build.*' \
             code/Directory.Packages.props 'Directory.Build.*' Directory.Packages.props \
-            global.json NuGet.Config deployment/Dockerfile .github/workflows/publish-workbench.yaml; then
+            global.json NuGet.Config deployment/Dockerfile deployment/prune_registry_images.py \
+            deployment/test_prune_registry_images.py .github/workflows/publish-workbench.yaml; then
             login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
             docker tag "$login_server/funk-workbench:$IMAGE_TAG" "$login_server/funk-workbench:latest"
             docker push "$login_server/funk-workbench:latest"
@@ -106,3 +113,30 @@ jobs:
             echo "Newer changes exist on main; leaving latest unchanged." \
               >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Log into Azure with the infrastructure deployment identity
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.INFRA_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Collect Container App images in use
+        env:
+          RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+        run: |
+          python deployment/prune_registry_images.py collect \
+            --resource-group "$RESOURCE_GROUP" --images-file "$RUNNER_TEMP/images-in-use.json"
+
+      - name: Log into Azure with the registry publishing identity for cleanup
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.ACR_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Prune old Workbench images
+        run: |
+          python deployment/prune_registry_images.py prune --registry "$ACR_NAME" \
+            --repository funk-workbench --expected-tag "$IMAGE_TAG" \
+            --images-file "$RUNNER_TEMP/images-in-use.json"

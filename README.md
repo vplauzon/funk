@@ -33,3 +33,12 @@ in the existing environment; both published images are required. The API app def
 name `funk-storage-api`; set the `STORAGE_API_CONTAINER_APP_NAME` variable in the `prod` GitHub
 environment to override it. The API uses the existing registry pull identity and exposes an
 HTTPS endpoint. It currently has no authentication and is publicly accessible.
+
+After publishing, each workflow retains the three newest tagged images, `latest`, and images
+used by configured or active Container App revisions in `RESOURCE_GROUP`. Older CI-tagged
+images are deleted; custom-tagged and untagged manifests are left alone. Consequently more
+than three images can remain, and older inactive revisions may no longer be usable for rollback.
+The deployment identity needs read access to the resource group's Container Apps and revisions;
+the registry publishing identity needs permission to delete manifests (for example `AcrDelete`
+for an RBAC-mode registry). Cleanup fails if these checks or deletions fail. If another resource
+group or external consumer uses these repositories, protect its images separately before pruning.
