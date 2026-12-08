@@ -1,0 +1,7 @@
+@Funk.StorageApi_HostAddress = http://localhost:5169
+
+### Hello world
+GET {{Funk.StorageApi_HostAddress}}/
+
+### OpenAPI document (development only)
+GET {{Funk.StorageApi_HostAddress}}/openapi/v1.json
