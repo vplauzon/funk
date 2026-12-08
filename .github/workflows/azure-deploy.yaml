@@ -57,7 +57,7 @@ jobs:
           digest=$(az acr manifest show-metadata --registry "$ACR_NAME" \
             --name "$IMAGE_NAME:$IMAGE_TAG" --query digest --output tsv)
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "No valid published image found. Run Continuous Build / Test on main first." >&2
+            echo "No valid published image found. Run Continuous Build / Test on main and wait for publish-to-acr." >&2
             exit 1
           fi
           echo "reference=$login_server/$IMAGE_NAME@$digest" >> "$GITHUB_OUTPUT"
