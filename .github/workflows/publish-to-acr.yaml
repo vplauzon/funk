@@ -31,6 +31,19 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish Workbench
+        shell: bash
+        run: |
+          dotnet publish code/Funk.Workbench/Funk.Workbench.csproj \
+            --configuration Release \
+            --output "$RUNNER_TEMP/workbench-publish" \
+            /p:UseAppHost=false
+
       - name: Log into Azure with the registry publishing identity
         uses: azure/login@v2
         with:
@@ -49,7 +62,7 @@ jobs:
           login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
           az acr login --name "$ACR_NAME"
           image="$login_server/$IMAGE_NAME:$IMAGE_TAG"
-          docker build --pull --file deployment/Dockerfile --tag "$image" code
+          docker build --pull --file deployment/Dockerfile --tag "$image" "$RUNNER_TEMP/workbench-publish"
           docker push "$image"
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
 
