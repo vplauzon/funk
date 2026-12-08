@@ -1,40 +1,55 @@
-name: publish-to-acr
+name: publish-workbench
 
 on:
-  workflow_run:
-    workflows: [Continuous Build / Test]
-    types: [completed]
+  workflow_dispatch:
+  push:
     branches: [main]
+    paths:
+      - code/Funk.Workbench/**
+      - code/Funk.Workbench.JsInteropLayer/**
+      - code/Funk.Runtime/**
+      - code/Funk.Parsing/**
+      - code/Funk.UnitTest/**
+      - code/Directory.Build.*
+      - code/Directory.Packages.props
+      - Directory.Build.*
+      - Directory.Packages.props
+      - global.json
+      - NuGet.Config
+      - deployment/Dockerfile
+      - .github/workflows/publish-workbench.yaml
 
 permissions:
   contents: read
 
 jobs:
   publish-image:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/main'
     environment: prod
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: funk-infrastructure
+      group: funk-publish-workbench
       cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     env:
       ACR_NAME: ${{ vars.ACR_NAME }}
-      IMAGE_NAME: funk-workbench
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
-      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      SOURCE_SHA: ${{ github.sha }}
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Test Workbench dependencies
+        run: dotnet test code/Funk.UnitTest/Funk.UnitTest.csproj --configuration Release
 
       - name: Publish Workbench
         shell: bash
@@ -51,7 +66,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Build and push image
+      - name: Build and push Workbench image
         shell: bash
         run: |
           set -euo pipefail
@@ -61,8 +76,9 @@ jobs:
           fi
           login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
           az acr login --name "$ACR_NAME"
-          image="$login_server/$IMAGE_NAME:$IMAGE_TAG"
-          docker build --pull --file deployment/Dockerfile --tag "$image" "$RUNNER_TEMP/workbench-publish"
+          image="$login_server/funk-workbench:$IMAGE_TAG"
+          docker build --pull --file deployment/Dockerfile --tag "$image" \
+            --label "org.opencontainers.image.version=$IMAGE_TAG" "$RUNNER_TEMP/workbench-publish"
           docker push "$image"
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
 
@@ -71,11 +87,15 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main
-          if git diff --quiet "$SOURCE_SHA" FETCH_HEAD -- . ':(exclude)documentation/**'; then
+          if git diff --quiet "$SOURCE_SHA" FETCH_HEAD -- \
+            code/Funk.Workbench code/Funk.Workbench.JsInteropLayer code/Funk.Runtime \
+            code/Funk.Parsing code/Funk.UnitTest 'code/Directory.Build.*' \
+            code/Directory.Packages.props 'Directory.Build.*' Directory.Packages.props \
+            global.json NuGet.Config deployment/Dockerfile .github/workflows/publish-workbench.yaml; then
             login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
-            docker tag "$login_server/$IMAGE_NAME:$IMAGE_TAG" "$login_server/$IMAGE_NAME:latest"
-            docker push "$login_server/$IMAGE_NAME:latest"
-            echo "Published latest. Run Deploy Workbench to Azure to deploy it." \
+            docker tag "$login_server/funk-workbench:$IMAGE_TAG" "$login_server/funk-workbench:latest"
+            docker push "$login_server/funk-workbench:latest"
+            echo "Published Workbench latest. Run Deploy Funk to Azure to deploy it." \
               >> "$GITHUB_STEP_SUMMARY"
           else
             status=$?

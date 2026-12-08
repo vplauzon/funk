@@ -16,4 +16,20 @@ dotnet publish code\Funk.Workbench\Funk.Workbench.csproj --configuration Release
 docker build --file deployment\Dockerfile --tag funk-workbench artifacts\workbench
 ```
 
-The `publish-to-acr` workflow follows the same process after a successful build on `main`.
+## Build the Storage API container
+
+```powershell
+dotnet publish code\Funk.StorageApi\Funk.StorageApi.csproj `
+  --configuration Release --output artifacts\storage-api /p:UseAppHost=false
+docker build --file deployment\StorageApi.Dockerfile --tag funk-storage-api artifacts\storage-api
+```
+
+The `publish-workbench` and `publish-storage-api` workflows publish images independently after
+changes to their respective projects and build inputs on `main`. They can also be run manually.
+Workbench publishing runs the runtime unit tests; API publishing builds the API independently.
+The solution-wide build and tests continue to run separately. The manually triggered
+`Deploy Funk to Azure` workflow deploys the latest images by digest to separate Container Apps
+in the existing environment; both published images are required. The API app defaults to the
+name `funk-storage-api`; set the `STORAGE_API_CONTAINER_APP_NAME` variable in the `prod` GitHub
+environment to override it. The API uses the existing registry pull identity and exposes an
+HTTPS endpoint. It currently has no authentication and is publicly accessible.
