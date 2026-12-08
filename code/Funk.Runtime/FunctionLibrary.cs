@@ -18,7 +18,7 @@ namespace Funk.Runtime
                 _maxIndex = maxIndex;
             }
 
-            FunctionDefinitionPointer IFunctionLibrary.GetFunctionDefinition(string functionName)
+            BoundFunctionEvaluation IFunctionLibrary.GetFunctionDefinition(string functionName)
             {
                 return _proxiedLibrary.GetFunctionDefinition(functionName, _maxIndex);
             }
@@ -26,24 +26,22 @@ namespace Funk.Runtime
 
         private record FunctionDeclarationItem(
             int Index,
-            FunctionDeclaration FunctionDeclaration,
-            FunctionLibrary FunctionLibrary,
-            FunctionEvaluationResolver FunctionEvaluationResolver);
+            FunctionSignature FunctionSignature,
+            FunctionLibrary FunctionBody,
+            IFunctionLibrary ParentFunctionLibrary);
         #endregion
 
-        private readonly string _moduleName;
         private readonly IFunctionLibrary? _parentLibrary;
         private readonly string[] _importModules;
         private readonly IDictionary<string, FunctionDeclarationItem> _functionDeclarationIndex;
 
+        #region Constructors
         public FunctionLibrary(
-            string moduleName,
             IEnumerable<string> defaultModuleNames,
             IEnumerable<ImportStatementNode> importStatements,
             IEnumerable<FunctionDeclarationNode> functionDeclarations,
             IFunctionLibrary? parentLibrary = null)
         {
-            _moduleName = moduleName;
             _parentLibrary = parentLibrary;
             _importModules = importStatements
                 .Select(i => i.ModuleName)
@@ -54,22 +52,19 @@ namespace Funk.Runtime
                 .Index()
                 .Select(p => new FunctionDeclarationItem(
                     p.Index,
-                    new FunctionDeclaration(
+                    new FunctionSignature(
                         p.Item.Name,
                         p.Item.Parameters
                         .Select(pn => new FunctionParameterDeclaration(pn.Id))
                         .ToImmutableList()),
                     new FunctionLibrary(
-                        string.Empty,
                         Array.Empty<string>(),
                         p.Item.Body.ImportStatements,
                         p.Item.Body.FunctionDeclarations),
-                    new FunctionEvaluationResolver(
-                        p.Item.Body.FunctionEvaluation,
-                        GetFunctionLibraryView(p.Index))
-                ))
-                .ToDictionary(i => i.FunctionDeclaration.Name);
+                    GetFunctionLibraryView(p.Index)))
+                .ToDictionary(i => i.FunctionSignature.Name);
         }
+        #endregion
 
         public IFunctionLibrary GetFunctionLibraryView()
         {
@@ -91,22 +86,21 @@ namespace Funk.Runtime
             return new FunctionLibraryView(this, maxIndex);
         }
 
-        private FunctionDefinitionPointer GetFunctionDefinition(string functionName, int maxIndex)
+        private BoundFunctionEvaluation GetFunctionDefinition(string functionName, int maxIndex)
         {
             if (_functionDeclarationIndex.TryGetValue(functionName, out var functionDeclarationItem)
                 && functionDeclarationItem.Index <= maxIndex)
             {
-                return new FunctionDefinitionPointer(
-                    string.IsNullOrWhiteSpace(_moduleName)
-                    ? functionName
-                    : $"{_moduleName}.{functionName}",
-                    () =>
-                    {
-                        var resolver = functionDeclarationItem.FunctionEvaluationResolver;
-                        var simplifiedResolver = resolver.Simplify();
+                //  TODO:  check if the function is already optimized
+                var resolver = new FunctionEvaluationResolver();
+                var simplifiedResolver = resolver.Resolve();
 
-                        return simplifiedResolver.FunctionEvaluation;
-                    });
+                return simplifiedResolver.FunctionEvaluation;
+
+                return new BoundFunctionEvaluation(
+                    functionDeclarationItem.FunctionSignature,
+                    functionDeclarationItem.FunctionBody,
+                    functionDeclarationItem.ParentFunctionLibrary);
             }
             if (_parentLibrary != null)
             {

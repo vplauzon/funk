@@ -17,14 +17,13 @@ namespace Funk.Runtime
             if (script.FunctionEvaluation != null)
             {
                 var functionLibrary = new FunctionLibrary(
-                    string.Empty,
                     _nativeModuleProvider.NativeModules,
                     script.ImportStatements,
                     script.FunctionDeclarations);
                 var functionEvaluationResolver = new FunctionEvaluationResolver(
                     script.FunctionEvaluation.FunctionEvaluation,
                     functionLibrary.GetFunctionLibraryView());
-                var simplifiedFunctionEvaluationResolver = functionEvaluationResolver.Simplify();
+                var simplifiedFunctionEvaluationResolver = functionEvaluationResolver.Resolve();
 
                 return simplifiedFunctionEvaluationResolver.FunctionEvaluation;
             }

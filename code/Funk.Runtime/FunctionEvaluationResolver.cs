@@ -15,7 +15,7 @@ namespace Funk.Runtime
         {
         }
 
-        private FunctionEvaluationResolver(
+        public FunctionEvaluationResolver(
             FunctionEvaluationBase functionEvaluation,
             IFunctionLibrary parentLibrary)
         {
@@ -26,63 +26,35 @@ namespace Funk.Runtime
 
         public FunctionEvaluationBase FunctionEvaluation { get; }
 
-        public FunctionEvaluationResolver Simplify()
+        public FunctionEvaluationResolver Resolve()
         {
-            //  Switch the function evaluation to core representation
-            var coreEvaluation = FunctionEvaluation.Visit(
+            var resolvedEvaluation = FunctionEvaluation.Visit(
+                //  A primitive remains a primitive
                 p => p,
+                //  We "compile" the first layer of an evaluation
                 n => CoreRepresentationFactory.Create(n.FunctionEvaluationNode),
-                u => u,
-                b => b);
-            var hasChanged = true;
-
-            while (hasChanged)
-            {
-                var functionResolution = ResolveFunction(coreEvaluation);
-                var evaluationResolution = EvaluateFunction(functionResolution ?? coreEvaluation);
-
-                coreEvaluation = evaluationResolution ?? functionResolution ?? coreEvaluation;
-                hasChanged = functionResolution != null || evaluationResolution != null;
-            }
-
-            return new FunctionEvaluationResolver(coreEvaluation, _parentLibrary);
-        }
-
-        private FunctionEvaluationBase? ResolveFunction(FunctionEvaluationBase evaluation)
-        {
-            FunctionEvaluationBase? ResolveUnboundFunction(UnboundFunctionEvaluation evaluation)
-            {
-                var functionDefinition =
-                    _parentLibrary.GetFunctionDefinition(evaluation.FunctionName);
-
-                return new BoundFunctionEvaluation(functionDefinition);
-            }
-
-            var resolvedEvaluation = evaluation.Visit(
-                p => null,
-                n => null,
+                //  Bind function
                 u => ResolveUnboundFunction(u),
-                b => null);
-
-            return resolvedEvaluation;
-        }
-
-
-        private FunctionEvaluationBase? EvaluateFunction(FunctionEvaluationBase evaluation)
-        {
-            FunctionEvaluationBase? EvaluateBoundFunction(BoundFunctionEvaluation boundFunction)
-            {
-                return boundFunction.FunctionDefinition.Evaluate();
-            }
-
-            var evaluatedFunction = evaluation.Visit(
-                p => null,
-                n => null,
-                u => null,
+                //  Evaluate bound functions
                 b => EvaluateBoundFunction(b));
 
-            return evaluatedFunction;
+            return new FunctionEvaluationResolver(
+                resolvedEvaluation ?? FunctionEvaluation,
+                _parentLibrary);
         }
 
+        private FunctionEvaluationBase? ResolveUnboundFunction(UnboundFunctionEvaluation evaluation)
+        {
+            var functionDefinition =
+                _parentLibrary.GetFunctionDefinition(evaluation.FunctionName);
+
+            return new BoundFunctionEvaluation(functionDefinition);
+        }
+
+
+        private FunctionEvaluationBase? EvaluateBoundFunction(BoundFunctionEvaluation boundFunction)
+        {
+            return boundFunction.FunctionDefinition.Evaluate();
+        }
     }
 }

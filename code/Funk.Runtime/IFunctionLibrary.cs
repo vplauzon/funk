@@ -5,6 +5,6 @@ namespace Funk.Runtime
 {
     public interface IFunctionLibrary
     {
-        FunctionDefinitionPointer GetFunctionDefinition(string functionName);
+        BoundFunctionEvaluation GetFunctionDefinition(string functionName);
     }
 }
