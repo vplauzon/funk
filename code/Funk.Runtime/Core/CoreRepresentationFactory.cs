@@ -4,7 +4,7 @@ namespace Funk.Runtime.Core
 {
     internal static class CoreRepresentationFactory
     {
-        public static FunctionEvaluationBase Create(FunctionEvaluationNode node)
+        public static FunctionEvaluationBase CreateEvaluation(FunctionEvaluationNode node)
         {
             if (node.Primitive != null)
             {

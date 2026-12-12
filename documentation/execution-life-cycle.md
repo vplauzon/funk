@@ -3,28 +3,70 @@
 We will take a small Funk program and see how it gets executed.
 
 ```
-let f(x) = x+3;
+let f(x)
+{
+    let g(y) = y+3;
 
-let g(y) = y+4;
+    g(x);
+}
 
-f(6-5)
+let g(x) = x+4;
+
+f(6-5);
 ```
 
-This will resolve to `4`.
+You can see that `let g(x) = x+4;` is never used.
+
+Here we ignore modules (e.g. the implicit `sys` modules).
+
+This is explaining the execution life-cycle process conceptually, it isn't an exact render on how this is actually implemented.
 
 ##  Parsing
 
-First this script will be parsed into an Abstract Syntax Tree (AST).
+First the script is parsed into an Abstract Syntax Tree (AST).
 
-The AST represents the exact script.  For instance the addition and substraction operators aren't converted into functions yet.
+The AST represents the exact script.  For instance, addition and substraction operators aren't converted into functions yet.
 
-Similarly, every modules the script imports will be parsed into AST.  In this case, no module is imported explicitly.  Some `sys` modules are imported implicitly.
+## Dynamic execution plan
 
-##  Transformations
+A dynamic execution plan is then created.  This is a flat list of functions with the functions it can "see".
 
-The runtime engine will then transform the function evaluation, i.e. the last line (`f(6-5)`) successively until no more transformations can be applied.  It will also do the same with things the function evaluation reference.
+It is dynamic in the sense that it resolves just-in-time (JIT).  It starts as the whole script:
 
-Function evaluation is a tree of function evaluations.  Different nodes can reference other trees (e.g. modules).  Each node has a *transformation level* associated to it and each transformation tries to bring it higher:
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|None|AST (let f(x){let g(y) = y+3;g(x);}let g(x) = x+4;f(6-5);)
+
+From there, we will iterate to converge to a result for entry number 1.
+
+##  First level functions
+
+As the runtime tries to evaluate entry number 1, it will take apart the functions and convert the function evaluation to core representation:
+
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|{"f":2, "g":3}|UNBOUND("f")(substract(6, 5));
+2|None|None|AST (let f(x){let g(y) = y+3;g(x);})
+3|None|{"f":2}|AST (let g(x) = x+4;)
+
+##  Binding functions
+
+The next step is to bind the function `f`:
+
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|{"f":2, "g":3}|BOUND(2)(sys.substract(6, 5));
+2|None|{"f":2, "g":4}|let f(x)=BOUND(4)(x);
+3|None|{"f":2}|AST (let g(x) = x+4;)
+4|None|{"f":2, "g":4}|let g(y) = sys.add(y, 3);
+
+Binding finds the function name within the "visible functions" and binds it to corresponding entry.  Those found functions are converted into core representation.
+
+##  Evaluation
+
+Function evaluation 
+
+Finally the functions can be evaluated
 
 *   Abstract Syntax Tree (AST)
 *   Unbound Type
@@ -37,73 +79,3 @@ Function evaluation is a tree of function evaluations.  Different nodes can refe
 The runtime engine stops once it reaches either *Symbolic Function* or *Primitive*.
 
 This is done JIT so every function declaration that isn't used shouldn't be processed.
-
-##  Example transformations
-
-In the example above, we start with:
-
-```
-FUNCTION DECLARATION (AST(let f(x) = x+3))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (AST(f(6-5)))
-```
-
-The engine starts transforming the function evaluation, i.e. the last line.
-
-### Convert to core representation
-
-The first transformation is to convert the AST into core representation:
-
-```
-FUNCTION DECLARATION (AST(let f(x) = x+3))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (UNBOUND(f)())
-```
-
-Only the last line is converted for now.
-
-### Binding function
-
-The runtime engine then tries to bind the unbound function `f`.
-
-It finds a `f` defines in the current context.  It converts to core representation as well and binds it:
-
-```
-FUNCTION DECLARATION (DECLARE(f, ['x'], sys.add(x, 3)))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (BOUND(f)(substract(6,5)))
-```
-
-### Evaluate functions
-
-It then recursively evaluate function starting with the `substract`:
-
-```
-FUNCTION DECLARATION (DECLARE(f, ['x'], sys.add(x, 3)))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (BOUND(f)(1))
-```
-
-and then `f`:
-
-```
-FUNCTION DECLARATION (DECLARE(f, ['x'], sys.add(x, 3)))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (sys.add(1, 3))
-```
-
-and finally the `add`:
-
-```
-FUNCTION DECLARATION (DECLARE(f, ['x'], sys.add(x, 3)))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (4)
-```
-
-It then stops since it reached a *transformation level* of *primitive*.

@@ -8,9 +8,11 @@ namespace Funk.Runtime.Core
     {
         public abstract T Visit<T>(
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
-            Func<NodeFunctionEvaluation, T> nodeVisitor,
+            Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundVisitor);
+
+        public abstract FunctionLevel FunctionLevel { get; }
 
         public abstract string ToScriptText();
 

@@ -18,6 +18,7 @@ namespace Funk.Runtime.Core
 
         private readonly PrimitiveType _primitiveType;
 
+        #region Constructors
         public PrimitiveFunctionEvaluation(bool value)
         {
             Value = value;
@@ -41,12 +42,15 @@ namespace Funk.Runtime.Core
             Value = value;
             _primitiveType = PrimitiveType.String;
         }
+        #endregion
+
+        public override FunctionLevel FunctionLevel => FunctionLevel.Primitive;
 
         public object Value { get; }
 
         public override T Visit<T>(
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
-            Func<NodeFunctionEvaluation, T> nodeVisitor,
+            Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundVisitor)
         {
@@ -55,7 +59,7 @@ namespace Funk.Runtime.Core
 
         public override string ToScriptText()
         {
-            switch(_primitiveType)
+            switch (_primitiveType)
             {
                 case PrimitiveType.Boolean:
                     return Value.ToString()?.ToLowerInvariant() ?? string.Empty;

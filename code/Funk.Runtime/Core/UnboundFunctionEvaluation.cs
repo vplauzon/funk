@@ -11,11 +11,13 @@ namespace Funk.Runtime.Core
             FunctionName = functionName;
         }
 
+        public override FunctionLevel FunctionLevel => FunctionLevel.UnboundFunction;
+
         public string FunctionName { get; }
 
         public override T Visit<T>(
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
-            Func<NodeFunctionEvaluation, T> nodeVisitor,
+            Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundVisitor)
         {
