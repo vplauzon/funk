@@ -173,11 +173,11 @@ namespace Funk.Runtime
         private FunctionEvaluationBase EvaluateFunctions(
             BoundFunctionEvaluation bound)
         {
-            var boundEntry = _planEntries[bound.FunctionIndex];
+            var referencedFunction = Evaluate(bound.FunctionIndex);
 
             if (bound.Parameters == null || bound.Parameters.Count == 0)
             {
-                return boundEntry.Function;
+                return referencedFunction;
             }
             else
             {
