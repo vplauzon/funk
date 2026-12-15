@@ -36,20 +36,37 @@ namespace Funk.Runtime
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(
                 index, _planEntries.Count, nameof(index));
 
-            if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
-            {
-                ConvertToCoreRepresentation(index);
-            }
-            if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.UnboundFunction)
-            {
-                BindFunctions(index);
-            }
-            if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.Evaluation)
-            {
-                EvaluateFunctions(index);
-            }
+            return EvaluateInternal(index);
+        }
 
-            return _planEntries[index].Function;
+        private FunctionEvaluationBase EvaluateInternal(int index)
+        {
+            return EvaluateInternal(index, _planEntries[index].Function);
+        }
+
+        private FunctionEvaluationBase EvaluateInternal(int index, FunctionEvaluationBase function)
+        {
+            if (function.FunctionLevel >= FunctionLevel.Evaluation)
+            {
+                if (function is AstFunctionEvaluation astFunctionEvaluation)
+                {
+                    function = ConvertToCoreRepresentation(index, astFunctionEvaluation);
+                }
+                if (function.FunctionLevel >= FunctionLevel.UnboundFunction)
+                {
+                    function = BindFunctions(index, function);
+                }
+                if (function.FunctionLevel >= FunctionLevel.Evaluation)
+                {
+                    function = EvaluateFunctions(index, function);
+                }
+
+                return _planEntries[index].Function;
+            }
+            else
+            {
+                return function;
+            }
         }
 
         private int AddPlanEntry(
@@ -64,59 +81,57 @@ namespace Funk.Runtime
             return count;
         }
 
-        private void ConvertToCoreRepresentation(int index)
+        private FunctionEvaluationBase ConvertToCoreRepresentation(
+            int index,
+            AstFunctionEvaluation ast)
         {
-            if (_planEntries[index].Function is AstFunctionEvaluation ast)
+            var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
+            var planEntry = _planEntries[index];
+            var visibleFunctionMap = planEntry.VisibleFunctionMap;
+
+            //  TODO:  deal with import - module
+            //ast.ImportStatements
+
+            //  Create a new entry for each function declaration
+            foreach (var declaration in ast.FunctionDeclarations)
             {
-                var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
-                var planEntry = _planEntries[index];
-                var visibleFunctionMap = planEntry.VisibleFunctionMap;
+                var parameters = declaration.Parameters
+                    .Select(p => new FunctionParameterDeclaration(p.Id))
+                    .ToImmutableArray();
+                var function = new AstFunctionEvaluation(
+                    declaration.Body.ImportStatements,
+                    declaration.Body.FunctionDeclarations,
+                    declaration.Body.FunctionEvaluation);
+                var newEntryIndex = AddPlanEntry(parameters, visibleFunctionMap, function);
 
-                //  TODO:  deal with import - module
-                //ast.ImportStatements
-
-                //  Create a new entry for each function declaration
-                foreach (var declaration in ast.FunctionDeclarations)
+                //  Add that reference for the next function
+                if (visibleFunctionMap.TryGetValue(declaration.Name, out var stack))
                 {
-                    var parameters = declaration.Parameters
-                        .Select(p => new FunctionParameterDeclaration(p.Id))
-                        .ToImmutableArray();
-                    var function = new AstFunctionEvaluation(
-                        declaration.Body.ImportStatements,
-                        declaration.Body.FunctionDeclarations,
-                        declaration.Body.FunctionEvaluation);
-                    var newEntryIndex = AddPlanEntry(parameters, visibleFunctionMap, function);
-
-                    //  Add that reference for the next function
-                    if (visibleFunctionMap.TryGetValue(declaration.Name, out var stack))
-                    {
-                        visibleFunctionMap = visibleFunctionMap.SetItem(
-                            declaration.Name,
-                            stack.Push(newEntryIndex));
-                    }
-                    else
-                    {
-                        visibleFunctionMap = visibleFunctionMap.SetItem(
-                            declaration.Name,
-                            ImmutableStack.Create(newEntryIndex));
-                    }
+                    visibleFunctionMap = visibleFunctionMap.SetItem(
+                        declaration.Name,
+                        stack.Push(newEntryIndex));
                 }
-                //  Override entry
-                _planEntries[index] = new PlanEntry(
-                    planEntry.Parameters,
-                    visibleFunctionMap,
-                    evaluation);
+                else
+                {
+                    visibleFunctionMap = visibleFunctionMap.SetItem(
+                        declaration.Name,
+                        ImmutableStack.Create(newEntryIndex));
+                }
             }
-            else
-            {
-                throw new InvalidOperationException("Sub AST?");
-            }
+            //  Override entry
+            _planEntries[index] = new PlanEntry(
+                planEntry.Parameters,
+                visibleFunctionMap,
+                evaluation);
+
+            return evaluation;
         }
 
-        private void BindFunctions(int index)
+        #region Bind functions
+        private FunctionEvaluationBase BindFunctions(int index, FunctionEvaluationBase function)
         {
             var planEntry = _planEntries[index];
-            var boundFunction = planEntry.Function.Visit(
+            var boundFunction = function.Visit(
                 p => p,
                 ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
                 unbound => BindFunction(unbound, planEntry.VisibleFunctionMap),
@@ -127,6 +142,8 @@ namespace Funk.Runtime
                 planEntry.Parameters,
                 _planEntries[index].VisibleFunctionMap,
                 boundFunction);
+
+            return boundFunction;
         }
 
         private FunctionEvaluationBase BindFunction(
@@ -152,8 +169,12 @@ namespace Funk.Runtime
                     $"Function '{unbound.FunctionName}' is not defined in the current scope");
             }
         }
+        #endregion
 
-        private void EvaluateFunctions(int index)
+        #region Evaluate Functions
+        private FunctionEvaluationBase EvaluateFunctions(
+            int index,
+            FunctionEvaluationBase function)
         {
             var planEntry = _planEntries[index];
             var evaluatedFunction = planEntry.Function.Visit(
@@ -168,21 +189,24 @@ namespace Funk.Runtime
                 planEntry.Parameters,
                 _planEntries[index].VisibleFunctionMap,
                 evaluatedFunction);
+
+            return evaluatedFunction;
         }
 
         private FunctionEvaluationBase EvaluateFunctions(
             BoundFunctionEvaluation bound)
         {
-            var referencedFunction = Evaluate(bound.FunctionIndex);
+            var referencedFunction = EvaluateInternal(bound.FunctionIndex);
 
             if (bound.Parameters == null || bound.Parameters.Count == 0)
             {
                 return referencedFunction;
             }
             else
-            {
+            {   //  Actually evaluate, i.e. substitute parameters
                 throw new NotImplementedException();
             }
         }
+        #endregion
     }
 }
