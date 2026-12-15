@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Funk.Runtime.Core
 {
-    internal record FunctionDeclaration(
+    public record FunctionSignature(
         string Name,
         IImmutableList<FunctionParameterDeclaration> Parameters);
 }

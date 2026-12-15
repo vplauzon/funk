@@ -4,5 +4,5 @@ using System.Text;
 
 namespace Funk.Runtime.Core
 {
-    internal record FunctionParameterDeclaration(string Name);
+    public record FunctionParameterDeclaration(string Name);
 }

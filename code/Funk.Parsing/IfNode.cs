@@ -2,5 +2,5 @@ using System.Collections.Generic;
 
 namespace Funk.Parsing
 {
-    public record IfNode(IReadOnlyList<IfThenNode> IfThens, FunctionEvaluationStatementNode ElseExpression);
+    public record IfNode(IReadOnlyList<IfThenNode> IfThens, FunctionEvaluationNode ElseExpression);
 }

@@ -16,17 +16,12 @@ namespace Funk.Runtime
 
             if (script.FunctionEvaluation != null)
             {
-                var functionLibrary = new FunctionLibrary(
-                    string.Empty,
+                var executionPlan = new DynamicExecutionPlan(
                     _nativeModuleProvider.NativeModules,
-                    script.ImportStatements,
-                    script.FunctionDeclarations);
-                var functionEvaluationResolver = new FunctionEvaluationResolver(
-                    script.FunctionEvaluation.FunctionEvaluation,
-                    functionLibrary.GetFunctionLibraryView());
-                var simplifiedFunctionEvaluationResolver = functionEvaluationResolver.Simplify();
+                    script);
+                var evaluation = executionPlan.Evaluate(0);
 
-                return simplifiedFunctionEvaluationResolver.FunctionEvaluation;
+                return evaluation;
             }
             else
             {   //  There are no function evaluation in the script

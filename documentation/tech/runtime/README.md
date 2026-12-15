@@ -41,3 +41,7 @@ It keeps resolving its function definitions in a JIT manner.
 Contains a function evaluation which it can resolve.
 
 It also has a parent `FunctionLibrary`.
+
+### CoreConverter
+
+Component that converts Abstract Syntax Tree (AST) into core representation.

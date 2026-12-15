@@ -3,86 +3,79 @@
 We will take a small Funk program and see how it gets executed.
 
 ```
-let f(x) = x+3;
+let f(x)
+{
+    let g(y) = y+3;
 
-let g(y) = y+4;
+    g(x);
+}
 
-f(6-5)
+let g(x) = x+4;
+
+f(6-5);
 ```
 
-This will return `4`.
+You can see that `let g(x) = x+4;` is never used.
+
+Here we ignore modules (e.g. the implicit `sys` modules).
+
+This is explaining the execution life-cycle process conceptually, it isn't an exact render on how this is actually implemented.
 
 ##  Parsing
 
-First this script will be parsed into a Abstract Syntax Tree (AST).
+First the script is parsed into an Abstract Syntax Tree (AST).
 
-The AST represents the exact script.  For instance the addition and substraction operators aren't converted into functions yet.
+The AST represents the exact script.  For instance, addition and substraction operators aren't converted into functions yet.
 
-##  Convert to core representation
+## Dynamic execution plan
 
-AST is then converted into a core representation.
+A dynamic execution plan is then created.  This is a flat list of functions with the functions it can "see".
 
-This is done in a lazy way to avoid converting function declarations that aren't used.  For instance, in our script, the function `g(y)` is never used.  The initial conversion is therefore superficial.
+It is dynamic in the sense that it resolves just-in-time (JIT).  It starts as the whole script:
 
-In-memory, this results in something like this:
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|None|AST (let f(x){let g(y) = y+3;g(x);}let g(x) = x+4;f(6-5);)
 
-```
-FUNCTION DECLARATION (AST(let f(x) = x+3))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
+From there, we will iterate to converge to a result for entry number 1.
 
-EVALUATION (AST(f(6-5)))
-```
+##  First level functions
 
-##  Evaluation resolution
+As the runtime tries to evaluate entry number 1, it will take apart the functions and convert the function evaluation to core representation:
 
-It is now time to try to resolve the evaluation and recursively resolve function declaration on a need-to (JIT) basis.
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|{"f":2, "g":3}|UNBOUND("f")(substract(6, 5));
+2|None|None|AST (let f(x){let g(y) = y+3;g(x);})
+3|None|{"f":2}|AST (let g(x) = x+4;)
 
-This starts with a deep conversion of the evaluation into core representation:
+##  Binding functions
 
-```
-EVALUATION (UNBOUND(f)(substract(6,5)))
-```
+The next step is to bind the function `f`:
 
-Then we loop between two tasks:
+Entry Number|Parameters|Visible functions|Body
+-|-|-|-
+1|None|{"f":2, "g":3}|BOUND(2)(sys.substract(6, 5));
+2|None|{"f":2, "g":4}|let f(x)=BOUND(4)(x);
+3|None|{"f":2}|AST (let g(x) = x+4;)
+4|None|{"f":2, "g":4}|let g(y) = sys.add(y, 3);
 
-*   Function evaluation
-*   Function binding
+Binding finds the function name within the "visible functions" and binds it to corresponding entry.  Those found functions are converted into core representation.
 
-This is done until nothing change.
+##  Evaluation
 
-### Function evaluation
+Function evaluation 
 
-In our case we catch the `sys.substract`:
+Finally the functions can be evaluated
 
-```
-EVALUATION (UNBOUND(f)(1))
-```
+*   Abstract Syntax Tree (AST)
+*   Unbound Type
+*   Unbound Function
+*   Contains parameters
+*   Unevaluated Function
+*   Symbolic Function
+*   Primitive
 
-### Function binding
+The runtime engine stops once it reaches either *Symbolic Function* or *Primitive*.
 
-We can then bind `f` with the `f` that is defined in the same context:
-
-```
-FUNCTION DECLARATION (DECLARE(f, ['x'], sys.add(x, 3)))
-FUNCTION DECLARATION (AST(let g(y) = y+4))
-
-EVALUATION (BOUND(f)(1))
-```
-
-##  Looping
-
-The function declaration passes through that loop itself.  In our case, it stops quickly since `x` is a parameter and the addition cannot be resolved.
-
-The loop continue for the evaluation though.  `f` is evaluated:
-
-```
-EVALUATION (sys.add(1, 3))
-```
-
-And `sys.add` is evaluated:
-
-```
-EVALUATION (4)
-```
-
-At this point, nothing more changes and `4` is returned.
+This is done JIT so every function declaration that isn't used shouldn't be processed.

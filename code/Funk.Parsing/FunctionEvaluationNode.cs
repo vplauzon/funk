@@ -4,7 +4,7 @@
         PrimitiveNode? Primitive = null,
         BinaryOperationNode? BinaryOperation = null,
         FunctionInvokeNode? FunctionInvoke = null,
-        FunctionEvaluationStatementNode? Parenthesis = null,
+        FunctionEvaluationNode? Parenthesis = null,
         ParameterAccessNode? ParameterAccess = null,
         IfNode? If = null);
 }

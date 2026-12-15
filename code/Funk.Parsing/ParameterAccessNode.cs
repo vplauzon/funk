@@ -2,5 +2,5 @@
 
 namespace Funk.Parsing
 {
-    public record ParameterAccessNode(FunctionEvaluationStatementNode Expression, IReadOnlyList<string> Names);
+    public record ParameterAccessNode(FunctionEvaluationNode Expression, IReadOnlyList<string> Names);
 }

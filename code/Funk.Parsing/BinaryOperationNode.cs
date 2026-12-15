@@ -2,6 +2,6 @@
 {
     public record BinaryOperationNode(
         BinaryOperator Operator,
-        FunctionEvaluationStatementNode Left,
-        FunctionEvaluationStatementNode Right);
+        FunctionEvaluationNode Left,
+        FunctionEvaluationNode Right);
 }

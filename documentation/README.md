@@ -133,3 +133,4 @@ You can keep reading about more advanced topics such as:
 *   [Types](types.md)
 *   [Modules](modules.md)
 *   [Execution lifecyle](execution-life-cycle.md)
+*   [Binding](binding.md)
