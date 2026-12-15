@@ -38,7 +38,15 @@ namespace Funk.Runtime
 
             if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
             {
-                ExplodeFunctions(index);
+                ConvertToCoreRepresentation(index);
+            }
+            if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.UnboundFunction)
+            {
+                BindFunctions(index);
+            }
+            if (_planEntries[index].Function.FunctionLevel >= FunctionLevel.Evaluation)
+            {
+                EvaluateFunctions(index);
             }
 
             return _planEntries[index].Function;
@@ -56,59 +64,125 @@ namespace Funk.Runtime
             return count;
         }
 
-        private void ExplodeFunctions(int index)
+        private void ConvertToCoreRepresentation(int index)
         {
-            _planEntries[index].Function.Visit(
-                p => p,
-                ast => ConvertToCoreRepresentation(index, ast),
-                unbound => unbound,
-                bound => bound);
+            if (_planEntries[index].Function is AstFunctionEvaluation ast)
+            {
+                var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
+                var planEntry = _planEntries[index];
+                var visibleFunctionMap = planEntry.VisibleFunctionMap;
+
+                //  TODO:  deal with import - module
+                //ast.ImportStatements
+
+                //  Create a new entry for each function declaration
+                foreach (var declaration in ast.FunctionDeclarations)
+                {
+                    var parameters = declaration.Parameters
+                        .Select(p => new FunctionParameterDeclaration(p.Id))
+                        .ToImmutableArray();
+                    var function = new AstFunctionEvaluation(
+                        declaration.Body.ImportStatements,
+                        declaration.Body.FunctionDeclarations,
+                        declaration.Body.FunctionEvaluation);
+                    var newEntryIndex = AddPlanEntry(parameters, visibleFunctionMap, function);
+
+                    //  Add that reference for the next function
+                    if (visibleFunctionMap.TryGetValue(declaration.Name, out var stack))
+                    {
+                        visibleFunctionMap = visibleFunctionMap.SetItem(
+                            declaration.Name,
+                            stack.Push(newEntryIndex));
+                    }
+                    else
+                    {
+                        visibleFunctionMap = visibleFunctionMap.SetItem(
+                            declaration.Name,
+                            ImmutableStack.Create(newEntryIndex));
+                    }
+                }
+                //  Override entry
+                _planEntries[index] = new PlanEntry(
+                    planEntry.Parameters,
+                    visibleFunctionMap,
+                    evaluation);
+            }
+            else
+            {
+                throw new InvalidOperationException("Sub AST?");
+            }
         }
 
-        private FunctionEvaluationBase ConvertToCoreRepresentation(
-            int index,
-            AstFunctionEvaluation ast)
+        private void BindFunctions(int index)
         {
-            var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
             var planEntry = _planEntries[index];
-            var visibleFunctionMap = planEntry.VisibleFunctionMap;
+            var boundFunction = planEntry.Function.Visit(
+                p => p,
+                ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
+                unbound => BindFunction(unbound, planEntry.VisibleFunctionMap),
+                bound => bound);
 
-            //  TODO:  deal with import - module
-            //ast.ImportStatements
-
-            //  Create a new entry for each function declaration
-            foreach (var declaration in ast.FunctionDeclarations)
-            {
-                var parameters = declaration.Parameters
-                    .Select(p => new FunctionParameterDeclaration(p.Id))
-                    .ToImmutableArray();
-                var function = new AstFunctionEvaluation(
-                    declaration.Body.ImportStatements,
-                    declaration.Body.FunctionDeclarations,
-                    declaration.Body.FunctionEvaluation);
-                var newEntryIndex = AddPlanEntry(parameters, visibleFunctionMap, function);
-
-                //  Add that reference for the next function
-                if (visibleFunctionMap.TryGetValue(declaration.Name, out var stack))
-                {
-                    visibleFunctionMap = visibleFunctionMap.SetItem(
-                        declaration.Name,
-                        stack.Push(newEntryIndex));
-                }
-                else
-                {
-                    visibleFunctionMap = visibleFunctionMap.SetItem(
-                        declaration.Name,
-                        ImmutableStack.Create(newEntryIndex));
-                }
-            }
             //  Override entry
             _planEntries[index] = new PlanEntry(
                 planEntry.Parameters,
-                visibleFunctionMap,
-                evaluation);
+                _planEntries[index].VisibleFunctionMap,
+                boundFunction);
+        }
 
-            return evaluation;
+        private FunctionEvaluationBase BindFunction(
+            UnboundFunctionEvaluation unbound,
+            IImmutableDictionary<string, IImmutableStack<int>> visibleFunctionMap)
+        {
+            if (visibleFunctionMap.TryGetValue(unbound.FunctionName, out var indexStack))
+            {
+                if (indexStack.IsEmpty)
+                {
+                    throw new InvalidOperationException("Stack should never be empty");
+                }
+                else
+                {
+                    var functionIndex = indexStack.Peek();
+
+                    return new BoundFunctionEvaluation(functionIndex, unbound.Parameters);
+                }
+            }
+            else
+            {
+                throw new FunkException(
+                    $"Function '{unbound.FunctionName}' is not defined in the current scope");
+            }
+        }
+
+        private void EvaluateFunctions(int index)
+        {
+            var planEntry = _planEntries[index];
+            var evaluatedFunction = planEntry.Function.Visit(
+                p => p,
+                ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
+                unbound => throw new InvalidOperationException(
+                    "Shouldn't have unbound functions at this point"),
+                bound => EvaluateFunctions(bound));
+
+            //  Override entry
+            _planEntries[index] = new PlanEntry(
+                planEntry.Parameters,
+                _planEntries[index].VisibleFunctionMap,
+                evaluatedFunction);
+        }
+
+        private FunctionEvaluationBase EvaluateFunctions(
+            BoundFunctionEvaluation bound)
+        {
+            var boundEntry = _planEntries[bound.FunctionIndex];
+
+            if (bound.Parameters == null || bound.Parameters.Count == 0)
+            {
+                return boundEntry.Function;
+            }
+            else
+            {
+                throw new NotImplementedException();
+            }
         }
     }
 }

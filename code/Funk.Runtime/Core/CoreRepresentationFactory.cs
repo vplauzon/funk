@@ -27,7 +27,10 @@ namespace Funk.Runtime.Core
             }
             else if (node.FunctionInvoke != null)
             {
-                return new UnboundFunctionEvaluation(node.FunctionInvoke.Name);
+                return new UnboundFunctionEvaluation(
+                    node.FunctionInvoke.Name,
+                    node.FunctionInvoke.Parameters?
+                    .Select(p => CreateEvaluation(p.FunctionEvaluation)));
             }
             else
             {

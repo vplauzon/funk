@@ -6,14 +6,19 @@ namespace Funk.Runtime.Core
 {
     public class UnboundFunctionEvaluation : FunctionEvaluationBase
     {
-        public UnboundFunctionEvaluation(string functionName)
+        public UnboundFunctionEvaluation(
+            string functionName,
+            IEnumerable<FunctionEvaluationBase>? parameters)
         {
             FunctionName = functionName;
+            Parameters = parameters?.ToArray();
         }
 
         public override FunctionLevel FunctionLevel => FunctionLevel.UnboundFunction;
 
         public string FunctionName { get; }
+
+        public IReadOnlyList<FunctionEvaluationBase>? Parameters { get; }
 
         public override T Visit<T>(
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
