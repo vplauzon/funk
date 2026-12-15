@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="GramParser" Version="0.14.1.17" />
+    <PackageReference Include="GramParser" Version="0.15.0" />
   </ItemGroup>
 
 </Project>

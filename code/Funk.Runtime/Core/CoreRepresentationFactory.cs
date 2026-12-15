@@ -30,7 +30,7 @@ namespace Funk.Runtime.Core
                 return new UnboundFunctionEvaluation(
                     node.FunctionInvoke.Name,
                     node.FunctionInvoke.Parameters?
-                    .Select(p => CreateEvaluation(p.FunctionEvaluation)));
+                    .Select(fe => CreateEvaluation(fe)));
             }
             else
             {

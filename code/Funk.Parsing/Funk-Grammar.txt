@@ -104,7 +104,7 @@ rule expression = nonBinaryExpression
 	| (binaryOperation => { "binaryOperation" : defaultOutput });
 
 #	Function evaluation statement
-rule functionEvaluationStatement = expression => { "text" : text, "functionEvaluation" : defaultOutput };
+rule functionEvaluationStatement = expression;
 
 #	main rules
 rule adHocScript = is:importStatement* fds:functionDeclarationStatement*

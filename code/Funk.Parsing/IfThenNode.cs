@@ -1,4 +1,6 @@
 ﻿namespace Funk.Parsing
 {
-    public record IfThenNode(FunctionEvaluationStatementNode Condition, FunctionEvaluationStatementNode ThenExpression);
+    public record IfThenNode(
+        FunctionEvaluationNode Condition,
+        FunctionEvaluationNode ThenExpression);
 }

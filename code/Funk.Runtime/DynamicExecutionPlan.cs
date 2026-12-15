@@ -25,7 +25,7 @@ namespace Funk.Runtime
                 new AstFunctionEvaluation(
                     script.ImportStatements,
                     script.FunctionDeclarations,
-                    script.FunctionEvaluation!.FunctionEvaluation));
+                    script.FunctionEvaluation!));
         }
 
         public int PlanCount => _planEntries.Count;
