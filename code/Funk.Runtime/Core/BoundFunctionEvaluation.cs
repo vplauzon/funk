@@ -8,25 +8,26 @@ namespace Funk.Runtime.Core
     {
         internal BoundFunctionEvaluation(
             int functionIndex,
-            IReadOnlyList<FunctionEvaluationBase>? parameters)
+            IReadOnlyList<FunctionEvaluationBase>? parameterValues)
         {
             FunctionIndex = functionIndex;
-            Parameters = parameters;
+            ParameterValues = parameterValues;
         }
 
         public override FunctionLevel FunctionLevel =>  FunctionLevel.Evaluation;
 
         public int FunctionIndex { get; }
 
-        public IReadOnlyList<FunctionEvaluationBase>? Parameters { get; }
+        public IReadOnlyList<FunctionEvaluationBase>? ParameterValues { get; }
 
         public override T Visit<T>(
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
             Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
-            Func<BoundFunctionEvaluation, T> boundVisitor)
+            Func<BoundFunctionEvaluation, T> boundFunctionVisitor,
+            Func<BoundParameterEvaluation, T> boundParameterVisitor)
         {
-            return boundVisitor(this);
+            return boundFunctionVisitor(this);
         }
 
         public override string ToScriptText()
