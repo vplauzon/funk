@@ -52,7 +52,8 @@ namespace Funk.Runtime.Core
             Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
             Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
-            Func<BoundFunctionEvaluation, T> boundVisitor)
+            Func<BoundFunctionEvaluation, T> boundFunctionVisitor,
+            Func<BoundParameterEvaluation, T> boundParameterVisitor)
         {
             return primitiveVisitor(this);
         }
