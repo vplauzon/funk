@@ -114,4 +114,9 @@ rule adHocScript = is:importStatement* fds:functionDeclarationStatement*
 		"functionDeclarations" : fds,
 		"functionEvaluation" : firstOrNull(fes)
 	};
+rule moduleScript = is:importStatement* fds:functionDeclarationStatement* =>
+	{
+		"importStatements" : is,
+		"functionDeclarations" : fds
+	};
 rule main = adHocScript;

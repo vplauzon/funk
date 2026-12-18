@@ -8,16 +8,19 @@ namespace Funk.Runtime
     /// </summary>
     public class FunkRuntime
     {
-        private readonly NativeModuleProvider _nativeModuleProvider = new();
-
         public async Task<FunctionEvaluationBase?> RunScriptAsync(string scriptText)
         {
             var script = ScriptParser.ParseAdHocScript(scriptText);
 
             if (script.FunctionEvaluation != null)
             {
+                var nativeModuleProvider = NativeModuleProvider.Instance;
+                var moduleMap = nativeModuleProvider.NativeModuleMap
+                    .Select(p => KeyValuePair.Create(p.Key, ScriptParser.ParseModule(p.Value)))
+                    .ToDictionary();
                 var executionPlan = new DynamicExecutionPlan(
-                    _nativeModuleProvider.NativeModules,
+                    nativeModuleProvider.NativeModuleNames,
+                    moduleMap,
                     script);
                 var evaluation = executionPlan.Evaluate(0);
 

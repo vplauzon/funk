@@ -4,23 +4,34 @@ namespace Funk.Runtime
 {
     public class NativeModuleProvider
     {
-        private readonly IDictionary<string, Func<string>> _nativeModuleMap
-            = new Dictionary<string, Func<string>>();
-
-        public NativeModuleProvider()
+        #region Constructor
+        private NativeModuleProvider()
         {
-            AddModule("sys", () => GetModuleContent("sys"));
-            AddModule("sys.arithmetic", () => GetModuleContent("sys.arithmetic"));
-            AddModule("sys.logic", () => GetModuleContent("sys.logic"));
-            AddModule("sys.collections", () => GetModuleContent("sys.collections"));
-        }
+            var nativeModuleMap = new Dictionary<string, string>();
+            var nativeModuleNames = new string[]
+            {
+                "sys",
+                "sys.arithmetic",
+                "sys.logic",
+                "sys.collections"
+            };
 
-        public IEnumerable<string> NativeModules => _nativeModuleMap.Keys;
+            foreach (var name in nativeModuleNames)
+            {
+                nativeModuleMap.Add(name, GetModuleContent(name));
+            }
 
-        public void AddModule(string moduleName, Func<string> contentProvider)
-        {
-            _nativeModuleMap.Add(moduleName, contentProvider);
+            NativeModuleNames = nativeModuleNames;
+            NativeModuleMap = nativeModuleMap.ToImmutableDictionary();
         }
+        #endregion
+
+        public static NativeModuleProvider Instance { get; } = new NativeModuleProvider();
+
+        /// <summary>In order to import, i.e. nth includes (n-1)th.</summary>>
+        public IEnumerable<string> NativeModuleNames { get; }
+
+        public IReadOnlyDictionary<string, string> NativeModuleMap { get; }
 
         private static string GetModuleContent(string moduleName)
         {

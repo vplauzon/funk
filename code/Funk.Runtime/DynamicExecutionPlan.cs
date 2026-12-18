@@ -13,12 +13,17 @@ namespace Funk.Runtime
             FunctionEvaluationBase Function);
         #endregion
 
-        private readonly string[] _nativeModules;
+        private readonly string[] _defaultModules;
+        //private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, IImmutableStack<int>>> _moduleMap;
         private readonly List<PlanEntry> _planEntries = new(32);
 
-        public DynamicExecutionPlan(IEnumerable<string> nativeModules, AdHocScriptNode script)
+        public DynamicExecutionPlan(
+            IEnumerable<string> defaultModules,
+            IReadOnlyDictionary<string, ModuleNode> moduleMap,
+            AdHocScriptNode script)
         {
-            _nativeModules = nativeModules.ToArray();
+            _defaultModules = defaultModules.ToArray();
+            //_moduleMap = moduleMap.ToDictionary();
             AddPlanEntry(
                 ImmutableList<FunctionParameterDeclaration>.Empty,
                 ImmutableDictionary<string, IImmutableStack<int>>.Empty,
