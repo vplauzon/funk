@@ -1,7 +1,7 @@
 ﻿
-namespace Funk.UnitTest.Basics
+namespace Funk.UnitTest.Basics.Untyped
 {
-    public class UntypedFunctionTest : BaseTest
+    public class FunctionEvaluationTest : BaseTest
     {
         [Fact]
         public async Task FirstParameter()

@@ -1,5 +1,5 @@
 ﻿
-namespace Funk.UnitTest.Basics
+namespace Funk.UnitTest.Basics.Untyped
 {
     public class SubstitutionTest : BaseTest
     {
