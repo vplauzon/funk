@@ -1,47 +1,114 @@
 ﻿using Funk.Parsing;
 using Funk.Runtime.Core;
 using System.Collections.Immutable;
+using System.Xml.Linq;
 
 namespace Funk.Runtime
 {
-    internal class DynamicExecutionPlan
+    internal partial class DynamicExecutionPlan
     {
         #region Inner types
         private record PlanEntry(
             IImmutableList<FunctionParameterDeclaration> Parameters,
-            IImmutableDictionary<string, IImmutableStack<int>> VisibleFunctionMap,
+            //  Each function name the entry function sees, mapped to 
+            VisibilityMap VisibilityMap,
             FunctionEvaluationBase Function);
+
+        private record ModuleVisibilityMap(
+            VisibilityMap ExportedFunctionMap,
+            VisibilityMap ResultingVisibilityMap);
         #endregion
 
-        private readonly string[] _defaultModules;
-        //private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, IImmutableStack<int>>> _moduleMap;
+        //  Map module names to a visibility map
+        private readonly IReadOnlyDictionary<string, VisibilityMap> _moduleMap;
         private readonly List<PlanEntry> _planEntries = new(32);
 
+        #region Constructors
         public DynamicExecutionPlan(
             IEnumerable<string> defaultModules,
-            IReadOnlyDictionary<string, ModuleNode> moduleMap,
+            IReadOnlyDictionary<string, ModuleNode> moduleNodeMap,
             AdHocScriptNode script)
         {
-            _defaultModules = defaultModules.ToArray();
-            //_moduleMap = moduleMap.ToDictionary();
+            var defaultModuleNameSet = defaultModules.ToHashSet();
+            var defaultModuleNodes = defaultModules
+                .Select(n => moduleNodeMap[n])
+                .ToArray();
+
+            //  The ad hoc script is always the first entry in the plan
             AddPlanEntry(
                 ImmutableList<FunctionParameterDeclaration>.Empty,
-                ImmutableDictionary<string, IImmutableStack<int>>.Empty,
+                VisibilityMap.EmptyMap,
                 new AstFunctionEvaluation(
                     script.ImportStatements,
                     script.FunctionDeclarations,
                     script.FunctionEvaluation!));
+            //  Deal with default modules
+            if (defaultModuleNodes.SelectMany(n => n.ImportStatements).Any())
+            {
+                throw new InvalidDataException("Default modules can't have import statements");
+            }
+            var defaultModulesVisibilityMap = CreateEntriesForFunctionDeclarations(
+                defaultModuleNodes
+                .SelectMany(n => n.FunctionDeclarations),
+                VisibilityMap.EmptyMap).ExportedFunctionMap;
+
+            //  Override ad hoc script entry with the default modules visibility map
+            _planEntries[0] = _planEntries[0] with { VisibilityMap = defaultModulesVisibilityMap };
+            //  Load the rest of the modules
+            var moduleNodeMapWithoutDefaults = moduleNodeMap
+                .Where(p => !defaultModuleNameSet.Contains(p.Key))
+                .ToDictionary();
+
+            _moduleMap = LoadModules(moduleNodeMapWithoutDefaults, defaultModules);
         }
+
+        private IReadOnlyDictionary<string, VisibilityMap> LoadModules(
+            IReadOnlyDictionary<string, ModuleNode> moduleNodeMap,
+            IEnumerable<string> defaultModules)
+        {
+            var moduleMap = new Dictionary<string, VisibilityMap>(moduleNodeMap.Count);
+
+            //  We take them in any order but then load the dependencies of each first
+            foreach (var moduleName in moduleNodeMap.Keys)
+            {   //  Might have been loaded as a dependency of another module
+                if (!moduleMap.ContainsKey(moduleName))
+                {
+                    LoadModule(moduleName, moduleMap, moduleNodeMap);
+                }
+            }
+
+            return moduleMap;
+        }
+
+        private void LoadModule(
+            string moduleName,
+            IDictionary<string, VisibilityMap> moduleMap,
+            IReadOnlyDictionary<string, ModuleNode> moduleNodeMap)
+        {
+            var moduleNode = moduleNodeMap[moduleName];
+            var visibleFunctionMap = VisibilityMap.EmptyMap;
+
+            //  Are all dependent modules loaded?
+            foreach (var importStatement in moduleNode.ImportStatements)
+            {
+                if (!moduleMap.ContainsKey(importStatement.ModuleName))
+                {
+                    LoadModule(importStatement.ModuleName, moduleMap, moduleNodeMap);
+                }
+                visibleFunctionMap = visibleFunctionMap.Merge(moduleMap[importStatement.ModuleName]);
+            }
+            //  Load the functions in the module
+            CreateEntriesForFunctionDeclarations(
+                moduleNode.FunctionDeclarations,
+                visibleFunctionMap);
+        }
+        #endregion
 
         public int PlanCount => _planEntries.Count;
 
-        public FunctionEvaluationBase Evaluate(int index)
+        public FunctionEvaluationBase Evaluate()
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(index, 0, nameof(index));
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(
-                index, _planEntries.Count, nameof(index));
-
-            return EvaluateInternal(index).Function;
+            return EvaluateInternal(0).Function;
         }
 
         private PlanEntry EvaluateInternal(int index)
@@ -72,12 +139,12 @@ namespace Funk.Runtime
 
         private int AddPlanEntry(
             IImmutableList<FunctionParameterDeclaration> parameters,
-            IImmutableDictionary<string, IImmutableStack<int>> visibleFunctionMap,
+            VisibilityMap visibleMap,
             FunctionEvaluationBase function)
         {
             var count = PlanCount;
 
-            _planEntries.Add(new PlanEntry(parameters, visibleFunctionMap, function));
+            _planEntries.Add(new PlanEntry(parameters, visibleMap, function));
 
             return count;
         }
@@ -88,13 +155,32 @@ namespace Funk.Runtime
         {
             var ast = (AstFunctionEvaluation)planEntry.Function;
             var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
-            var visibleFunctionMap = planEntry.VisibleFunctionMap;
+            //  Imports
+            var visibilityMaps = ast.ImportStatements
+                .Select(i => i.ModuleName)
+                .Select(n => _moduleMap[n])
+                .Prepend(planEntry.VisibilityMap);
+            var visibleMap = VisibilityMap.Merge(visibilityMaps);
+            var newVisibleMap = CreateEntriesForFunctionDeclarations(
+                ast.FunctionDeclarations,
+                visibleMap).ResultingVisibilityMap;
+            //  Override entry
+            planEntry = new PlanEntry(
+                planEntry.Parameters,
+                newVisibleMap,
+                evaluation);
+            _planEntries[index] = planEntry;
 
-            //  TODO:  deal with import - module
-            //ast.ImportStatements
+            return planEntry;
+        }
 
-            //  Create a new entry for each function declaration
-            foreach (var declaration in ast.FunctionDeclarations)
+        private ModuleVisibilityMap CreateEntriesForFunctionDeclarations(
+            IEnumerable<FunctionDeclarationNode> functionDeclarationNodes,
+            VisibilityMap visibilityMap)
+        {
+            var exportedFunctionMap = VisibilityMap.EmptyMap;
+
+            foreach (var declaration in functionDeclarationNodes)
             {
                 var parameters = declaration.Parameters
                     .Select(p => new FunctionParameterDeclaration(p.Id))
@@ -103,30 +189,20 @@ namespace Funk.Runtime
                     declaration.Body.ImportStatements,
                     declaration.Body.FunctionDeclarations,
                     declaration.Body.FunctionEvaluation);
-                var newEntryIndex = AddPlanEntry(parameters, visibleFunctionMap, function);
+                var newEntryIndex = AddPlanEntry(parameters, visibilityMap, function);
 
                 //  Add that reference for the next function
-                if (visibleFunctionMap.TryGetValue(declaration.Name, out var stack))
+                visibilityMap = visibilityMap.AddMapping(declaration.Name, newEntryIndex);
+                //  Add to exported functions
+                if (!declaration.IsPrivate)
                 {
-                    visibleFunctionMap = visibleFunctionMap.SetItem(
+                    exportedFunctionMap = exportedFunctionMap.AddMapping(
                         declaration.Name,
-                        stack.Push(newEntryIndex));
-                }
-                else
-                {
-                    visibleFunctionMap = visibleFunctionMap.SetItem(
-                        declaration.Name,
-                        ImmutableStack.Create(newEntryIndex));
+                        newEntryIndex);
                 }
             }
-            //  Override entry
-            planEntry = new PlanEntry(
-                planEntry.Parameters,
-                visibleFunctionMap,
-                evaluation);
-            _planEntries[index] = planEntry;
 
-            return planEntry;
+            return new(exportedFunctionMap, visibilityMap);
         }
 
         #region Bind functions
@@ -137,14 +213,14 @@ namespace Funk.Runtime
             var boundFunction = planEntry.Function.Visit(
                 p => p,
                 ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
-                unbound => BindFunction(unbound, planEntry.VisibleFunctionMap, parameterMap),
+                unbound => BindFunction(unbound, planEntry.VisibilityMap, parameterMap),
                 boundFunction => boundFunction,
                 boundParameter => boundParameter);
 
             //  Override entry
             planEntry = new PlanEntry(
                 planEntry.Parameters,
-                _planEntries[index].VisibleFunctionMap,
+                _planEntries[index].VisibilityMap,
                 boundFunction);
             _planEntries[index] = planEntry;
 
@@ -153,10 +229,10 @@ namespace Funk.Runtime
 
         private FunctionEvaluationBase BindFunction(
             UnboundFunctionEvaluation unbound,
-            IImmutableDictionary<string, IImmutableStack<int>> visibleFunctionMap,
+            VisibilityMap visibilityMap,
             IDictionary<string, FunctionParameterDeclaration> parameterMap)
         {
-            if (visibleFunctionMap.TryGetValue(unbound.FunctionName, out var indexStack))
+            if (visibilityMap.Map.TryGetValue(unbound.FunctionName, out var indexStack))
             {
                 if (indexStack.IsEmpty)
                 {
@@ -206,7 +282,7 @@ namespace Funk.Runtime
             //  Override entry
             planEntry = new PlanEntry(
                 planEntry.Parameters,
-                _planEntries[index].VisibleFunctionMap,
+                _planEntries[index].VisibilityMap,
                 evaluatedFunction);
             _planEntries[index] = planEntry;
 

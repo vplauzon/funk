@@ -17,6 +17,7 @@ namespace Funk.Parsing
         ],
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonSerializable(typeof(AdHocScriptNode))]
+    [JsonSerializable(typeof(ModuleNode))]
     internal partial class ScriptSerializerContext : JsonSerializerContext
     {
     }

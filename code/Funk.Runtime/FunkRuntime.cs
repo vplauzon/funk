@@ -22,7 +22,7 @@ namespace Funk.Runtime
                     nativeModuleProvider.NativeModuleNames,
                     moduleMap,
                     script);
-                var evaluation = executionPlan.Evaluate(0);
+                var evaluation = executionPlan.Evaluate();
 
                 return evaluation;
             }
