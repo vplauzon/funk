@@ -1,6 +1,6 @@
 ﻿namespace Funk.Parsing
 {
     public record TypeDeclarationNode(
-        string Name,
-        TypeExpressionNode TypeExpression);
+        NativeTypeDeclarationNode NativeTypeDeclarationStatement,
+        NonNativeTypeDeclarationNode NonNativeTypeDeclarationStatement);
 }

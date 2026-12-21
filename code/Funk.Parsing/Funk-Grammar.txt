@@ -109,7 +109,10 @@ rule functionEvaluationStatement = expression;
 #	Types
 rule typeDisjunction = left:typeExpression "|" right:typeExpression;
 rule typeExpression = name:identifier | typeDisjunction:typeDisjunction;
-rule typeDeclarationStatement = "type" name:identifier "=" typeExpression:typeExpression ";" ;
+rule nativeTypeDeclarationStatement = "native" "type" name:identifier ";";
+rule nonNativeTypeDeclarationStatement = "type" name:identifier "=" typeExpression:typeExpression ";" ;
+rule typeDeclarationStatement = nativeTypeDeclarationStatement:nativeTypeDeclarationStatement
+	| nonNativeTypeDeclarationStatement:nonNativeTypeDeclarationStatement;
 
 #	Statements
 rule declarationStatement = typeDeclarationStatement:typeDeclarationStatement
