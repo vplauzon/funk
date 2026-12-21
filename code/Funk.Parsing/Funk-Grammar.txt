@@ -1,5 +1,5 @@
 ﻿#	Comments & interleaves
-rule(interleave=false) comment = "//" (. - ("\r" | "\n"))*;
+rule(interleave=false) comment = "#" (. - ("\r" | "\n"))*;
 rule(interleave=false) blockSpacer = " " | "\t" | "\r";
 rule(interleave=false) padding = blockSpacer | "\n" | comment;
 interleave = padding;
@@ -113,5 +113,10 @@ rule adHocScript = is:importStatement* fds:functionDeclarationStatement*
 		"importStatements" : is,
 		"functionDeclarations" : fds,
 		"functionEvaluation" : firstOrNull(fes)
+	};
+rule moduleScript = is:importStatement* fds:functionDeclarationStatement* =>
+	{
+		"importStatements" : is,
+		"functionDeclarations" : fds
 	};
 rule main = adHocScript;

@@ -48,23 +48,36 @@ namespace Funk.Parsing
 
         public static AdHocScriptNode ParseAdHocScript(string text)
         {
-            var match = _grammar!.Match("adHocScript", text);
+            return ParseScript<AdHocScriptNode>("adHocScript", text);
+        }
+
+        public static ModuleNode ParseModule(string text)
+        {
+            return ParseScript<ModuleNode>("moduleScript", text);
+        }
+
+        private static T ParseScript<T>(string ruleName, string text)
+            where T : class
+        {
+            var match = _grammar!.Match(ruleName, text);
 
             if (match == null)
             {
                 throw new InvalidOperationException($"Couldn't parse script '{text}'");
             }
-
-            var output = match.ComputeTypedOutput<AdHocScriptNode>(
-                ScriptSerializerContext.Default.GetTypeInfo(typeof(AdHocScriptNode))!);
-
-            if (output == null)
+            else
             {
-                throw new InvalidOperationException(
-                    $"Couldn't compute output for script '{text}'");
-            }
+                var output = match.ComputeTypedOutput<T>(
+                    ScriptSerializerContext.Default.GetTypeInfo(typeof(T))!);
 
-            return output;
+                if (output == null)
+                {
+                    throw new InvalidOperationException(
+                        $"Couldn't compute output for script '{text}'");
+                }
+
+                return output;
+            }
         }
     }
 }

@@ -1,14 +1,14 @@
 ﻿#	Primitive types
-native type boolean;
+#native type boolean;
 #	64-bit signed integer
-native type integer;
+#native type integer;
 #	64-bit floating point
-native type real;
-native type string;
+#native type real;
+#native type string;
 
 #	Boolean values
-native let true();
-native let false();
+#native let true();
+#native let false();
 
 #	Rational numbers as symbolic function
-let rational(integer numerator, integer denominator) {}
+#let rational(integer numerator, integer denominator) {}
