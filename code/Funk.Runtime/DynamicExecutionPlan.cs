@@ -1,5 +1,6 @@
 ﻿using Funk.Parsing;
 using Funk.Runtime.Core;
+using Funk.Runtime.Type;
 using System.Collections.Immutable;
 using System.Xml.Linq;
 
@@ -8,11 +9,15 @@ namespace Funk.Runtime
     internal partial class DynamicExecutionPlan
     {
         #region Inner types
-        private record PlanEntry(
+        private record FunctionPlanEntry(
             IImmutableList<FunctionParameterDeclaration> Parameters,
+            FunctionEvaluationBase Function);
+
+        private record PlanEntry(
             //  Each function name the entry function sees, mapped to 
             VisibilityMap VisibilityMap,
-            FunctionEvaluationBase Function);
+            FunctionPlanEntry? FunctionPlan,
+            FunkTypeBase? FunkType);
 
         private record ModuleVisibilityMap(
             VisibilityMap ExportedFunctionMap,
@@ -111,7 +116,7 @@ namespace Funk.Runtime
 
         public FunctionEvaluationBase Evaluate()
         {
-            return EvaluateInternal(0).Function;
+            return EvaluateInternal(0).FunctionPlan!.Function;
         }
 
         private PlanEntry EvaluateInternal(int index)
@@ -121,17 +126,17 @@ namespace Funk.Runtime
 
         private PlanEntry EvaluateInternal(int index, PlanEntry planEntry)
         {
-            if (planEntry.Function.FunctionLevel >= FunctionLevel.Evaluation)
+            if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.Evaluation)
             {
-                if (planEntry.Function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
+                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
                 {
                     planEntry = ConvertToCoreRepresentation(index, planEntry);
                 }
-                if (planEntry.Function.FunctionLevel >= FunctionLevel.UnboundFunction)
+                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.UnboundFunction)
                 {
                     planEntry = BindFunctions(index, planEntry);
                 }
-                if (planEntry.Function.FunctionLevel >= FunctionLevel.Evaluation)
+                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.Evaluation)
                 {
                     planEntry = EvaluateFunctions(index, planEntry);
                 }
@@ -147,7 +152,7 @@ namespace Funk.Runtime
         {
             var count = PlanCount;
 
-            _planEntries.Add(new PlanEntry(parameters, visibleMap, function));
+            _planEntries.Add(new PlanEntry(visibleMap, new(parameters, function), null));
 
             return count;
         }
@@ -156,25 +161,36 @@ namespace Funk.Runtime
             int index,
             PlanEntry planEntry)
         {
-            var ast = (AstFunctionEvaluation)planEntry.Function;
-            var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
-            //  Imports
-            var visibilityMaps = ast.ImportStatements
-                .Select(i => i.ModuleName)
-                .Select(n => _moduleMap[n])
-                .Prepend(planEntry.VisibilityMap);
-            var visibleMap = VisibilityMap.Merge(visibilityMaps);
-            var newVisibleMap = CreateEntriesForDeclarations(
-                ast.Declarations,
-                visibleMap).ResultingVisibilityMap;
-            //  Override entry
-            planEntry = new PlanEntry(
-                planEntry.Parameters,
-                newVisibleMap,
-                evaluation);
-            _planEntries[index] = planEntry;
+            if (planEntry.FunctionPlan != null)
+            {
+                var ast = (AstFunctionEvaluation)planEntry.FunctionPlan.Function;
+                var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
+                //  Imports
+                var visibilityMaps = ast.ImportStatements
+                    .Select(i => i.ModuleName)
+                    .Select(n => _moduleMap[n])
+                    .Prepend(planEntry.VisibilityMap);
+                var visibleMap = VisibilityMap.Merge(visibilityMaps);
+                var newVisibleMap = CreateEntriesForDeclarations(
+                    ast.Declarations,
+                    visibleMap).ResultingVisibilityMap;
+                //  Override entry
+                planEntry = new PlanEntry(
+                    newVisibleMap,
+                    new(planEntry.FunctionPlan.Parameters, evaluation),
+                    null);
+                _planEntries[index] = planEntry;
 
-            return planEntry;
+                return planEntry;
+            }
+            else if (planEntry.FunkType != null)
+            {
+                throw new NotImplementedException();
+            }
+            else
+            {
+                throw new NotSupportedException();
+            }
         }
 
         private ModuleVisibilityMap CreateEntriesForDeclarations(
@@ -226,9 +242,9 @@ namespace Funk.Runtime
         #region Bind functions
         private PlanEntry BindFunctions(int index, PlanEntry planEntry)
         {
-            var parameterMap = planEntry.Parameters
+            var parameterMap = planEntry.FunctionPlan!.Parameters
                 .ToDictionary(p => p.Name);
-            var boundFunction = planEntry.Function.Visit(
+            var boundFunction = planEntry.FunctionPlan!.Function.Visit(
                 p => p,
                 ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
                 unbound => BindFunction(unbound, planEntry.VisibilityMap, parameterMap),
@@ -237,9 +253,9 @@ namespace Funk.Runtime
 
             //  Override entry
             planEntry = new PlanEntry(
-                planEntry.Parameters,
                 _planEntries[index].VisibilityMap,
-                boundFunction);
+                new(planEntry.FunctionPlan!.Parameters, boundFunction),
+                null);
             _planEntries[index] = planEntry;
 
             return planEntry;
@@ -289,7 +305,7 @@ namespace Funk.Runtime
             int index,
             PlanEntry planEntry)
         {
-            var evaluatedFunction = planEntry.Function.Visit(
+            var evaluatedFunction = planEntry.FunctionPlan!.Function.Visit(
                 p => p,
                 ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
                 unbound => throw new InvalidOperationException(
@@ -299,9 +315,9 @@ namespace Funk.Runtime
 
             //  Override entry
             planEntry = new PlanEntry(
-                planEntry.Parameters,
                 _planEntries[index].VisibilityMap,
-                evaluatedFunction);
+                new(planEntry.FunctionPlan!.Parameters, evaluatedFunction),
+                null);
             _planEntries[index] = planEntry;
 
             return planEntry;
@@ -313,24 +329,26 @@ namespace Funk.Runtime
 
             if (bound.ParameterValues == null || bound.ParameterValues.Count == 0)
             {
-                return referencedEntry.Function;
+                return referencedEntry.FunctionPlan!.Function;
             }
             else
             {   //  Actually evaluate, i.e. substitute parameters
-                if (bound.ParameterValues.Count != referencedEntry.Parameters.Count)
+                if (bound.ParameterValues.Count != referencedEntry.FunctionPlan!.Parameters.Count)
                 {
                     throw new FunkException(
                         $"Function at index {bound.FunctionIndex} expects " +
-                        $"{referencedEntry.Parameters.Count} parameters, but " +
+                        $"{referencedEntry.FunctionPlan!.Parameters.Count} parameters, but " +
                         $"was called with {bound.ParameterValues.Count}");
                 }
                 else
                 {
-                    var parameterMap = referencedEntry.Parameters.Select(p => p.Name).Zip(
+                    var parameterMap = referencedEntry.FunctionPlan!.Parameters
+                        .Select(p => p.Name)
+                        .Zip(
                         bound.ParameterValues,
                         (name, value) => KeyValuePair.Create(name, value))
                         .ToDictionary();
-                    var evaluatedFunction = referencedEntry.Function.Visit(
+                    var evaluatedFunction = referencedEntry.FunctionPlan!.Function.Visit(
                         p => p,
                         ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
                         unbound => throw new InvalidOperationException(
