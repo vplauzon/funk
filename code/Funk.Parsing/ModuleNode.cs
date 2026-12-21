@@ -2,5 +2,5 @@
 {
     public record ModuleNode(
         IReadOnlyList<ImportStatementNode> ImportStatements,
-        IReadOnlyList<FunctionDeclarationNode> FunctionDeclarations);
+        IReadOnlyList<DeclarationNode> DeclarationStatements);
 }

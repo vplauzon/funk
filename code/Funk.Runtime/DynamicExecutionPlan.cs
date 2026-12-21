@@ -40,16 +40,16 @@ namespace Funk.Runtime
                 VisibilityMap.EmptyMap,
                 new AstFunctionEvaluation(
                     script.ImportStatements,
-                    script.FunctionDeclarations,
+                    script.DeclarationStatements,
                     script.FunctionEvaluation!));
             //  Deal with default modules
             if (defaultModuleNodes.SelectMany(n => n.ImportStatements).Any())
             {
                 throw new InvalidDataException("Default modules can't have import statements");
             }
-            var defaultModulesVisibilityMap = CreateEntriesForFunctionDeclarations(
+            var defaultModulesVisibilityMap = CreateEntriesForDeclarations(
                 defaultModuleNodes
-                .SelectMany(n => n.FunctionDeclarations),
+                .SelectMany(n => n.DeclarationStatements),
                 VisibilityMap.EmptyMap).ExportedFunctionMap;
 
             //  Override ad hoc script entry with the default modules visibility map
@@ -103,9 +103,7 @@ namespace Funk.Runtime
                 visibleFunctionMap = visibleFunctionMap.Merge(moduleMap[importStatement.ModuleName]);
             }
             //  Load the functions in the module
-            CreateEntriesForFunctionDeclarations(
-                moduleNode.FunctionDeclarations,
-                visibleFunctionMap);
+            CreateEntriesForDeclarations(moduleNode.DeclarationStatements, visibleFunctionMap);
         }
         #endregion
 
@@ -166,8 +164,8 @@ namespace Funk.Runtime
                 .Select(n => _moduleMap[n])
                 .Prepend(planEntry.VisibilityMap);
             var visibleMap = VisibilityMap.Merge(visibilityMaps);
-            var newVisibleMap = CreateEntriesForFunctionDeclarations(
-                ast.FunctionDeclarations,
+            var newVisibleMap = CreateEntriesForDeclarations(
+                ast.Declarations,
                 visibleMap).ResultingVisibilityMap;
             //  Override entry
             planEntry = new PlanEntry(
@@ -179,31 +177,46 @@ namespace Funk.Runtime
             return planEntry;
         }
 
-        private ModuleVisibilityMap CreateEntriesForFunctionDeclarations(
-            IEnumerable<FunctionDeclarationNode> functionDeclarationNodes,
+        private ModuleVisibilityMap CreateEntriesForDeclarations(
+            IEnumerable<DeclarationNode> declarationNodes,
             VisibilityMap visibilityMap)
         {
             var exportedFunctionMap = VisibilityMap.EmptyMap;
 
-            foreach (var declaration in functionDeclarationNodes)
+            foreach (var declaration in declarationNodes)
             {
-                var parameters = declaration.Parameters
-                    .Select(p => new FunctionParameterDeclaration(p.Id))
-                    .ToImmutableArray();
-                var function = new AstFunctionEvaluation(
-                    declaration.Body.ImportStatements,
-                    declaration.Body.FunctionDeclarations,
-                    declaration.Body.FunctionEvaluation);
-                var newEntryIndex = AddPlanEntry(parameters, visibilityMap, function);
-
-                //  Add that reference for the next function
-                visibilityMap = visibilityMap.AddMapping(declaration.Name, newEntryIndex);
-                //  Add to exported functions
-                if (!declaration.IsPrivate)
+                if (declaration.FunctionDeclarationStatement != null)
                 {
-                    exportedFunctionMap = exportedFunctionMap.AddMapping(
-                        declaration.Name,
+                    var functionDeclaration = declaration.FunctionDeclarationStatement;
+                    var parameters = functionDeclaration.Parameters
+                        .Select(p => new FunctionParameterDeclaration(p.Id))
+                        .ToImmutableArray();
+                    var function = new AstFunctionEvaluation(
+                        functionDeclaration.Body.ImportStatements,
+                        functionDeclaration.Body.DeclarationStatements,
+                        functionDeclaration.Body.FunctionEvaluation);
+                    var newEntryIndex = AddPlanEntry(parameters, visibilityMap, function);
+
+                    //  Add that reference for the next function
+                    visibilityMap = visibilityMap.AddMapping(
+                        functionDeclaration.Name,
                         newEntryIndex);
+                    //  Add to exported functions
+                    if (!functionDeclaration.IsPrivate)
+                    {
+                        exportedFunctionMap = exportedFunctionMap.AddMapping(
+                            functionDeclaration.Name,
+                            newEntryIndex);
+                    }
+                }
+                else if (declaration.TypeDeclarationStatement != null)
+                {
+                    throw new NotImplementedException();
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Declaration node must have either a function or type declaration");
                 }
             }
 

@@ -9,11 +9,11 @@ namespace Funk.Runtime.Core
     {
         public AstFunctionEvaluation(
             IReadOnlyList<ImportStatementNode> importStatements,
-            IReadOnlyList<FunctionDeclarationNode> functionDeclarations,
+            IReadOnlyList<DeclarationNode> declarations,
             FunctionEvaluationNode functionEvaluation)
         {
             ImportStatements = importStatements;
-            FunctionDeclarations = functionDeclarations;
+            Declarations = declarations;
             FunctionEvaluation = functionEvaluation;
         }
 
@@ -21,7 +21,7 @@ namespace Funk.Runtime.Core
 
         public IReadOnlyList<ImportStatementNode> ImportStatements { get; }
 
-        public IReadOnlyList<FunctionDeclarationNode> FunctionDeclarations { get; }
+        public IReadOnlyList<DeclarationNode> Declarations { get; }
 
         public FunctionEvaluationNode FunctionEvaluation { get; }
 

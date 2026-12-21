@@ -50,13 +50,13 @@ rule parameterDeclarationParenthesis = "(" el:parameterDeclarationList? ")"
 rule succinctFunctionBody = e:expression ";" =>
 {
 	"importStatements" :[],
-	"functionDeclarations" : [],
+	"declarationStatements" : [],
 	"functionEvaluation" : e
 };
-rule fullFunctionBody = "{" is:importStatement* fds:functionDeclarationStatement* fes:expression "}" =>
+rule fullFunctionBody = "{" is:importStatement* ds:declarationStatement* fes:expression "}" =>
 {
 	"importStatements" :is,
-	"functionDeclarations" : fds,
+	"declarationStatements" : ds,
 	"functionEvaluation" : fes
 };
 rule functionBody = succinctFunctionBody | fullFunctionBody;
@@ -106,17 +106,26 @@ rule expression = nonBinaryExpression
 #	Function evaluation statement
 rule functionEvaluationStatement = expression;
 
+#	Types
+rule typeDisjunction = left:typeExpression "|" right:typeExpression;
+rule typeExpression = name:identifier | typeDisjunction:typeDisjunction;
+rule typeDeclarationStatement = "type" name:identifier "=" typeExpression:typeExpression ";" ;
+
+#	Statements
+rule declarationStatement = typeDeclarationStatement:typeDeclarationStatement
+	| functionDeclarationStatement:functionDeclarationStatement;
+
 #	main rules
-rule adHocScript = is:importStatement* fds:functionDeclarationStatement*
+rule adHocScript = is:importStatement* ds:declarationStatement*
 	fes:functionEvaluationStatement? =>
 	{
 		"importStatements" : is,
-		"functionDeclarations" : fds,
+		"declarationStatements" : coalesce([ds, []]),
 		"functionEvaluation" : firstOrNull(fes)
 	};
-rule moduleScript = is:importStatement* fds:functionDeclarationStatement* =>
+rule moduleScript = is:importStatement* ds:declarationStatement* =>
 	{
 		"importStatements" : is,
-		"functionDeclarations" : fds
+		"declarationStatements" : coalesce([ds, []])
 	};
 rule main = adHocScript;

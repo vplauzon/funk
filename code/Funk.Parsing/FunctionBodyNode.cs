@@ -2,6 +2,6 @@
 {
     public record FunctionBodyNode(
         IReadOnlyList<ImportStatementNode> ImportStatements,
-        IReadOnlyList<FunctionDeclarationNode> FunctionDeclarations,
+        IReadOnlyList<DeclarationNode> DeclarationStatements,
         FunctionEvaluationNode FunctionEvaluation);
 }
