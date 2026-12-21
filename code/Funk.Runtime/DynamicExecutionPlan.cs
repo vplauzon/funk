@@ -59,12 +59,12 @@ namespace Funk.Runtime
                 .Where(p => !defaultModuleNameSet.Contains(p.Key))
                 .ToDictionary();
 
-            _moduleMap = LoadModules(moduleNodeMapWithoutDefaults, defaultModules);
+            _moduleMap = LoadModules(moduleNodeMapWithoutDefaults, defaultModulesVisibilityMap);
         }
 
         private IReadOnlyDictionary<string, VisibilityMap> LoadModules(
             IReadOnlyDictionary<string, ModuleNode> moduleNodeMap,
-            IEnumerable<string> defaultModules)
+            VisibilityMap defaultModulesVisibilityMap)
         {
             var moduleMap = new Dictionary<string, VisibilityMap>(moduleNodeMap.Count);
 
@@ -73,7 +73,7 @@ namespace Funk.Runtime
             {   //  Might have been loaded as a dependency of another module
                 if (!moduleMap.ContainsKey(moduleName))
                 {
-                    LoadModule(moduleName, moduleMap, moduleNodeMap);
+                    LoadModule(moduleName, moduleMap, moduleNodeMap, defaultModulesVisibilityMap);
                 }
             }
 
@@ -83,17 +83,22 @@ namespace Funk.Runtime
         private void LoadModule(
             string moduleName,
             IDictionary<string, VisibilityMap> moduleMap,
-            IReadOnlyDictionary<string, ModuleNode> moduleNodeMap)
+            IReadOnlyDictionary<string, ModuleNode> moduleNodeMap,
+            VisibilityMap defaultModulesVisibilityMap)
         {
             var moduleNode = moduleNodeMap[moduleName];
-            var visibleFunctionMap = VisibilityMap.EmptyMap;
+            var visibleFunctionMap = defaultModulesVisibilityMap;
 
             //  Are all dependent modules loaded?
             foreach (var importStatement in moduleNode.ImportStatements)
             {
                 if (!moduleMap.ContainsKey(importStatement.ModuleName))
                 {
-                    LoadModule(importStatement.ModuleName, moduleMap, moduleNodeMap);
+                    LoadModule(
+                        importStatement.ModuleName,
+                        moduleMap,
+                        moduleNodeMap,
+                        defaultModulesVisibilityMap);
                 }
                 visibleFunctionMap = visibleFunctionMap.Merge(moduleMap[importStatement.ModuleName]);
             }
