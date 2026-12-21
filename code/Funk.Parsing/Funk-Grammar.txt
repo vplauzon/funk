@@ -1,5 +1,5 @@
 ﻿#	Comments & interleaves
-rule(interleave=false) comment = "//" (. - ("\r" | "\n"))*;
+rule(interleave=false) comment = "#" (. - ("\r" | "\n"))*;
 rule(interleave=false) blockSpacer = " " | "\t" | "\r";
 rule(interleave=false) padding = blockSpacer | "\n" | comment;
 interleave = padding;
