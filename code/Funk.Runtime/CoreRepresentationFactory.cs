@@ -1,6 +1,7 @@
 ﻿using Funk.Parsing;
+using Funk.Runtime.Functions;
 
-namespace Funk.Runtime.Core
+namespace Funk.Runtime
 {
     internal static class CoreRepresentationFactory
     {

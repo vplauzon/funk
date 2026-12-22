@@ -1,5 +1,5 @@
 ﻿using Funk.Runtime;
-using Funk.Runtime.Core;
+using Funk.Runtime.Functions;
 
 namespace Funk.UnitTest
 {

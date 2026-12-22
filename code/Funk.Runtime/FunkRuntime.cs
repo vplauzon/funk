@@ -1,5 +1,5 @@
 ﻿using Funk.Parsing;
-using Funk.Runtime.Core;
+using Funk.Runtime.Functions;
 
 namespace Funk.Runtime
 {

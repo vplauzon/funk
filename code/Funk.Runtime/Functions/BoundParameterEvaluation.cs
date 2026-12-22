@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Funk.Runtime.Core
+namespace Funk.Runtime.Functions
 {
     public class BoundParameterEvaluation : FunctionEvaluationBase
     {

@@ -1,9 +1,7 @@
 ﻿using Funk.Parsing;
-using Funk.Runtime.Core;
-using Funk.Runtime.Type;
+using Funk.Runtime.Functions;
+using Funk.Runtime.Types;
 using System.Collections.Immutable;
-using System.Xml.Linq;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace Funk.Runtime
 {
