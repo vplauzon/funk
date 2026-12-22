@@ -2,5 +2,8 @@
 {
     public record DeclarationNode(
         FunctionDeclarationNode FunctionDeclarationStatement,
-        TypeDeclarationNode TypeDeclarationStatement);
+        TypeDeclarationNode TypeDeclarationStatement)
+    {
+        public bool IsPrivate => true;
+    }
 }

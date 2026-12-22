@@ -11,7 +11,7 @@ namespace Funk.Runtime.Core
         {
             Boolean,
             Integer,
-            Double,
+            Real,
             String
         }
         #endregion
@@ -34,7 +34,7 @@ namespace Funk.Runtime.Core
         public PrimitiveFunctionEvaluation(double value)
         {
             Value = value;
-            _primitiveType = PrimitiveType.Double;
+            _primitiveType = PrimitiveType.Real;
         }
 
         public PrimitiveFunctionEvaluation(string value)
@@ -66,7 +66,7 @@ namespace Funk.Runtime.Core
                     return Value.ToString()?.ToLowerInvariant() ?? string.Empty;
                 case PrimitiveType.Integer:
                     return Value.ToString() ?? string.Empty;
-                case PrimitiveType.Double:
+                case PrimitiveType.Real:
                     return Value.ToString() ?? string.Empty;
                 case PrimitiveType.String:
                     return $"\"{Value}\"";

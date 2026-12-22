@@ -3,6 +3,7 @@ using Funk.Runtime.Core;
 using Funk.Runtime.Type;
 using System.Collections.Immutable;
 using System.Xml.Linq;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace Funk.Runtime
 {
@@ -157,6 +158,15 @@ namespace Funk.Runtime
             return count;
         }
 
+        private int AddPlanEntry(VisibilityMap visibleMap, FunkTypeBase funkType)
+        {
+            var count = PlanCount;
+
+            _planEntries.Add(new PlanEntry(visibleMap, null, funkType));
+
+            return count;
+        }
+
         private PlanEntry ConvertToCoreRepresentation(
             int index,
             PlanEntry planEntry)
@@ -201,42 +211,80 @@ namespace Funk.Runtime
 
             foreach (var declaration in declarationNodes)
             {
-                if (declaration.FunctionDeclarationStatement != null)
-                {
-                    var functionDeclaration = declaration.FunctionDeclarationStatement;
-                    var parameters = functionDeclaration.Parameters
-                        .Select(p => new FunctionParameterDeclaration(p.Id))
-                        .ToImmutableArray();
-                    var function = new AstFunctionEvaluation(
-                        functionDeclaration.Body.ImportStatements,
-                        functionDeclaration.Body.DeclarationStatements,
-                        functionDeclaration.Body.FunctionEvaluation);
-                    var newEntryIndex = AddPlanEntry(parameters, visibilityMap, function);
+                (var entryIndex, var entryName) = CreateEntryForDeclaration(
+                    visibilityMap,
+                    declaration);
 
-                    //  Add that reference for the next function
-                    visibilityMap = visibilityMap.AddMapping(
-                        functionDeclaration.Name,
-                        newEntryIndex);
-                    //  Add to exported functions
-                    if (!functionDeclaration.IsPrivate)
-                    {
-                        exportedFunctionMap = exportedFunctionMap.AddMapping(
-                            functionDeclaration.Name,
-                            newEntryIndex);
-                    }
+                //  Add that reference for the next function
+                visibilityMap = visibilityMap.AddMapping(
+                    entryName,
+                    entryIndex);
+                //  Add to exported functions
+                if (!declaration.IsPrivate)
+                {
+                    exportedFunctionMap = exportedFunctionMap.AddMapping(
+                        entryName,
+                        entryIndex);
                 }
-                else if (declaration.TypeDeclarationStatement != null)
+            }
+
+            return new(exportedFunctionMap, visibilityMap);
+        }
+
+        private (int entryIndex, string entryName) CreateEntryForDeclaration(
+            VisibilityMap visibilityMap,
+            DeclarationNode declaration)
+        {
+            if (declaration.FunctionDeclarationStatement != null)
+            {
+                var functionDeclaration = declaration.FunctionDeclarationStatement;
+                var parameters = functionDeclaration.Parameters
+                    .Select(p => new FunctionParameterDeclaration(p.Id))
+                    .ToImmutableArray();
+                var function = new AstFunctionEvaluation(
+                    functionDeclaration.Body.ImportStatements,
+                    functionDeclaration.Body.DeclarationStatements,
+                    functionDeclaration.Body.FunctionEvaluation);
+                var newEntryIndex = AddPlanEntry(parameters, visibilityMap, function);
+
+                return (newEntryIndex, functionDeclaration.Name);
+            }
+            else if (declaration.TypeDeclarationStatement != null)
+            {
+                if (declaration.TypeDeclarationStatement.NativeTypeDeclarationStatement != null)
+                {
+                    var name =
+                        declaration.TypeDeclarationStatement.NativeTypeDeclarationStatement.Name;
+                    var funkType = CreateFunkType(name);
+                    var newEntryIndex = AddPlanEntry(visibilityMap, funkType);
+
+                    return (newEntryIndex, name);
+                }
+                else if (declaration.TypeDeclarationStatement.NativeTypeDeclarationStatement != null)
                 {
                     throw new NotImplementedException();
                 }
                 else
                 {
-                    throw new InvalidOperationException(
-                        "Declaration node must have either a function or type declaration");
+                    throw new NotSupportedException();
                 }
             }
+            else
+            {
+                throw new NotSupportedException(
+                    "Declaration node must have either a function or type declaration");
+            }
+        }
 
-            return new(exportedFunctionMap, visibilityMap);
+        private FunkTypeBase CreateFunkType(string typeName)
+        {
+            switch (typeName)
+            {
+                case "integer":
+                    return new IntegerNativeType();
+                default:
+                    throw new FunkException($"Type '{typeName}' is not supported");
+            }
         }
 
         #region Bind functions
