@@ -107,8 +107,9 @@ rule expression = nonBinaryExpression
 rule functionEvaluationStatement = expression;
 
 #	Types
-rule typeDisjunction = left:typeExpression "|" right:typeExpression;
-rule typeExpression = name:identifier | typeDisjunction:typeDisjunction;
+rule nonTypeDisjunction = identifier => {"name":text};
+rule typeDisjunction = left:nonTypeDisjunction "|" right:typeExpression;
+rule typeExpression = typeDisjunction:typeDisjunction | name:identifier;
 rule nativeTypeDeclarationStatement = "native" "type" name:identifier ";";
 rule nonNativeTypeDeclarationStatement = "type" name:identifier "=" typeExpression:typeExpression ";" ;
 rule typeDeclarationStatement = nativeTypeDeclarationStatement:nativeTypeDeclarationStatement

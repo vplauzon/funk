@@ -13,11 +13,11 @@ namespace Funk.Runtime
                 {
                     return new IntegerFunctionEvaluation(node.Primitive.Integer.Value);
                 }
-                if (node.Primitive.Real != null)
+                else if (node.Primitive.Real != null)
                 {
                     return new RealFunctionEvaluation(node.Primitive.Real.Value);
                 }
-                if (node.Primitive.String != null)
+                else if (node.Primitive.String != null)
                 {
                     return new StringFunctionEvaluation(node.Primitive.String);
                 }
