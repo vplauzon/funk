@@ -7,7 +7,7 @@ namespace Funk.Runtime.Functions
     public abstract class FunctionEvaluationBase
     {
         public abstract T Visit<T>(
-            Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
+            Func<PrimitiveFunctionEvaluationBase, T> primitiveVisitor,
             Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundFunctionVisitor,

@@ -21,7 +21,7 @@ namespace Funk.Runtime.Functions
         public IReadOnlyList<FunctionEvaluationBase>? ParameterValues { get; }
 
         public override T Visit<T>(
-            Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
+            Func<PrimitiveFunctionEvaluationBase, T> primitiveVisitor,
             Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundFunctionVisitor,

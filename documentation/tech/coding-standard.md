@@ -35,3 +35,5 @@ var result = myObject.InvokingMethod(
 ```
 
 Always use curly braces for `if` statements, even when a clause has one statement.
+
+Also never end a file with an empty line.  For instance, C# file should finish with the closing curly brace as the last character.

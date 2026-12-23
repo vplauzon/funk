@@ -17,7 +17,7 @@ namespace Funk.UnitTest
         {
             var functionEvaluation = await EvaluateScriptAsync(scriptText);
 
-            return ((PrimitiveFunctionEvaluation)functionEvaluation!).Value;
+            return ((PrimitiveFunctionEvaluationBase)functionEvaluation!).Value;
         }
 
         protected async Task<bool> ToBooleanAsync(string script)

@@ -26,7 +26,7 @@ namespace Funk.Runtime.Functions
         public FunctionEvaluationNode FunctionEvaluation { get; }
 
         public override T Visit<T>(
-            Func<PrimitiveFunctionEvaluation, T> primitiveVisitor,
+            Func<PrimitiveFunctionEvaluationBase, T> primitiveVisitor,
             Func<AstFunctionEvaluation, T> astVisitor,
             Func<UnboundFunctionEvaluation, T> unboundVisitor,
             Func<BoundFunctionEvaluation, T> boundFunctionVisitor,
