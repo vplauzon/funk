@@ -42,7 +42,7 @@ rule binaryOperation = left:nonBinaryExpression operator:binaryOperator right:ex
 rule importStatement = "import" id:(identifier ("." identifier)* => text) ";" => {"moduleName":id};
 
 #	Function declaration
-rule parameterDeclaration = identifier => { "id" : text };
+rule parameterDeclaration = type:typeExpression? id:identifier => { "id" : id, "type" : firstOrNull(type) };
 rule parameterDeclarationList = head:parameterDeclaration tail:("," pd:parameterDeclaration => pd)*
 	=> prepend(head, tail);
 rule parameterDeclarationParenthesis = "(" el:parameterDeclarationList? ")"
