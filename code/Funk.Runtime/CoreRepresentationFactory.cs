@@ -1,5 +1,6 @@
 ﻿using Funk.Parsing;
 using Funk.Runtime.Functions;
+using Funk.Runtime.Types;
 
 namespace Funk.Runtime
 {
@@ -36,6 +37,22 @@ namespace Funk.Runtime
             else
             {
                 throw new NotImplementedException();
+            }
+        }
+
+        public static FunkTypeBase CreateFunkType(TypeExpressionNode node)
+        {
+            if (node.Name != null)
+            {
+                throw new NotImplementedException();
+            }
+            else if (node.TypeDisjunction != null)
+            {
+                throw new NotImplementedException();
+            }
+            else
+            {
+                throw new NotSupportedException();
             }
         }
     }

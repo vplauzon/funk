@@ -237,7 +237,9 @@ namespace Funk.Runtime
             {
                 var functionDeclaration = declaration.FunctionDeclarationStatement;
                 var parameters = functionDeclaration.Parameters
-                    .Select(p => new FunctionParameterDeclaration(p.Id))
+                    .Select(p => new FunctionParameterDeclaration(
+                        p.Id,
+                        p.Type == null ? null : CoreRepresentationFactory.CreateFunkType(p.Type)))
                     .ToImmutableArray();
                 var function = new AstFunctionEvaluation(
                     functionDeclaration.Body.ImportStatements,

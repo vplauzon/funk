@@ -13,14 +13,14 @@ namespace Funk.UnitTest.Basics.Typed
             Assert.Equal(expectedValue, value);
         }
 
-        //[Fact]
-        //public async Task NonWorkingFunction()
-        //{
-        //    var expectedValue = 4;
-        //    var script = $"let f(real x) = x; f({expectedValue})";
-        //    var value = await ToIntegerAsync(script);
+        [Fact]
+        public async Task NonWorkingFunction()
+        {
+            var expectedValue = 4;
+            var script = $"let f(real x) = x; f({expectedValue})";
+            var value = await ToIntegerAsync(script);
 
-        //    Assert.Equal(expectedValue, value);
-        //}
+            Assert.Equal(expectedValue, value);
+        }
     }
 }
