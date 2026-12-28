@@ -44,7 +44,7 @@ namespace Funk.Runtime
         {
             if (node.Name != null)
             {
-                throw new NotImplementedException();
+                return new UnboundFunkType(node.Name);
             }
             else if (node.TypeDisjunction != null)
             {
