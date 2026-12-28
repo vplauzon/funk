@@ -60,10 +60,11 @@ rule fullFunctionBody = "{" is:importStatement* ds:declarationStatement* fes:exp
 	"functionEvaluation" : fes
 };
 rule functionBody = succinctFunctionBody | fullFunctionBody;
-rule functionDeclarationStatement = "let" name:identifier
+rule functionDeclarationStatement = pr:"private"? "let" name:identifier
 	parameters:parameterDeclarationParenthesis? "=" body:functionBody
 	=> {
 		"name" : name,
+		"isPrivate" : not(isNull(firstOrNull(pr))),
 		"parameters" : coalesce([firstOrNull(parameters), []]),
 		"body" : body
 	};
