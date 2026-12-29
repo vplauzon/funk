@@ -9,6 +9,7 @@ namespace Funk.Runtime
     {
         #region Inner types
         private record FunctionPlanEntry(
+            //  Declared parameters for this function
             IImmutableList<FunctionParameterDeclaration> Parameters,
             FunctionEvaluationBase Function);
 
@@ -118,32 +119,179 @@ namespace Funk.Runtime
             return EvaluateInternal(0).FunctionPlan!.Function;
         }
 
+        #region EvaluateInternal
         private PlanEntry EvaluateInternal(int index)
         {
-            return EvaluateInternal(index, _planEntries[index]);
-        }
+            var planEntry = _planEntries[index];
 
-        private PlanEntry EvaluateInternal(int index, PlanEntry planEntry)
-        {
-            if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.Evaluation)
+            if (planEntry.FunctionPlan != null)
             {
-                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
-                {
-                    planEntry = ConvertToCoreRepresentation(index, planEntry);
+                if (planEntry.FunctionPlan.Function.FunctionLevel
+                    == FunctionLevel.AbstractSyntaxTree)
+                {   //  First convert, create sub entries and augment visibility map
+                    //  with local imports
+                    planEntry = ConvertToCoreRepresentation(planEntry);
+                    _planEntries[index] = planEntry;
                 }
-                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.UnboundFunction)
-                {
-                    planEntry = BindFunctions(index, planEntry);
-                }
-                if (planEntry.FunctionPlan!.Function.FunctionLevel >= FunctionLevel.Evaluation)
-                {
-                    planEntry = EvaluateFunctions(index, planEntry);
-                }
+
+                var parameterMap = planEntry.FunctionPlan!.Parameters
+                    .ToDictionary(p => p.Name);
+                var evaluatedFunction = EvaluateInternal(
+                    planEntry.FunctionPlan!.Function,
+                    parameterMap,
+                    planEntry.VisibilityMap);
+
+                planEntry = new PlanEntry(
+                    planEntry.VisibilityMap,
+                    new(planEntry.FunctionPlan.Parameters, evaluatedFunction),
+                    null);
+                _planEntries[index] = planEntry;
+            }
+            else if (planEntry.FunkType != null)
+            {
+                throw new NotImplementedException();
+            }
+            else
+            {
+                throw new NotSupportedException();
             }
 
             return planEntry;
         }
 
+        private FunctionEvaluationBase EvaluateInternal(
+            FunctionEvaluationBase function,
+            IReadOnlyDictionary<string, FunctionParameterDeclaration> parameterMap,
+            VisibilityMap visibilityMap)
+        {
+            if (function.FunctionLevel >= FunctionLevel.Evaluation)
+            {
+                if (function.FunctionLevel >= FunctionLevel.AbstractSyntaxTree)
+                {
+                    throw new NotSupportedException("Should be core representation by now");
+                }
+                var boundFunction = function.Visit(
+                    p => p,
+                    ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
+                    unbound => EvaluateInternal(
+                        BindFunction(unbound, visibilityMap, parameterMap),
+                        parameterMap,
+                        visibilityMap),
+                    boundFunction => EvaluateInternal(
+                        EvaluateFunction(boundFunction),
+                        parameterMap,
+                        visibilityMap),
+                    boundParameter => boundParameter);
+
+                return boundFunction;
+            }
+            else
+            {
+                return function;
+            }
+        }
+
+        private PlanEntry ConvertToCoreRepresentation(PlanEntry planEntry)
+        {
+            var ast = (AstFunctionEvaluation)planEntry.FunctionPlan!.Function;
+            var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
+            //  Imports
+            var visibilityMaps = ast.ImportStatements
+                .Select(i => i.ModuleName)
+                .Select(n => _moduleMap[n])
+                .Prepend(planEntry.VisibilityMap);
+            var newVisibleMap = CreateEntriesForDeclarations(
+                ast.Declarations,
+                VisibilityMap.Merge(visibilityMaps)).ResultingVisibilityMap;
+
+            //  Override entry
+            planEntry = new PlanEntry(
+                newVisibleMap,
+                new(planEntry.FunctionPlan.Parameters, evaluation),
+                null);
+
+            return planEntry;
+        }
+
+        private FunctionEvaluationBase BindFunction(
+            UnboundFunctionEvaluation unbound,
+            VisibilityMap visibilityMap,
+            IReadOnlyDictionary<string, FunctionParameterDeclaration> parameterMap)
+        {
+            //  Bind a name to a declared parameter
+            if (parameterMap.TryGetValue(unbound.FunctionName, out var parameter))
+            {
+                if (unbound.Parameters == null || unbound.Parameters.Count == 0)
+                {
+                    return new BoundParameterEvaluation(parameter.Name);
+                }
+                else
+                {
+                    throw new FunkException(
+                        $"Unbound function '{unbound.FunctionName}' is a parameter and " +
+                        $"can't take parameters");
+                }
+            }
+            //  Bind a name to a declared function
+            else if (visibilityMap.Map.TryGetValue(unbound.FunctionName, out var indexStack))
+            {
+                if (indexStack.IsEmpty)
+                {
+                    throw new InvalidOperationException("Stack should never be empty");
+                }
+                else
+                {
+                    var functionIndex = indexStack.Peek();
+
+                    return new BoundFunctionEvaluation(functionIndex, unbound.Parameters);
+                }
+            }
+            else
+            {
+                throw new FunkException(
+                    $"Function '{unbound.FunctionName}' is not defined in the current scope");
+            }
+        }
+
+        private FunctionEvaluationBase EvaluateFunction(BoundFunctionEvaluation bound)
+        {
+            var referencedEntry = EvaluateInternal(bound.FunctionIndex);
+
+            if (bound.ParameterValues == null || bound.ParameterValues.Count == 0)
+            {
+                return referencedEntry.FunctionPlan!.Function;
+            }
+            else
+            {   //  Actually evaluate, i.e. substitute parameters
+                if (bound.ParameterValues.Count != referencedEntry.FunctionPlan!.Parameters.Count)
+                {
+                    throw new FunkException(
+                        $"Function at index {bound.FunctionIndex} expects " +
+                        $"{referencedEntry.FunctionPlan!.Parameters.Count} parameters, but " +
+                        $"was called with {bound.ParameterValues.Count}");
+                }
+                else
+                {
+                    var parameterMap = referencedEntry.FunctionPlan!.Parameters
+                        .Select(p => p.Name)
+                        .Zip(
+                        bound.ParameterValues,
+                        (name, value) => KeyValuePair.Create(name, value))
+                        .ToDictionary();
+                    var evaluatedFunction = referencedEntry.FunctionPlan!.Function.Visit(
+                        p => p,
+                        ast => ast,
+                        unbound => unbound,
+                        boundFunction => boundFunction,
+                        boundParameter => parameterMap[boundParameter.ParameterName]);
+
+                    return evaluatedFunction;
+                }
+            }
+        }
+        #endregion
+
+        #region AddPlanEntry
         private int AddPlanEntry(
             IImmutableList<FunctionParameterDeclaration> parameters,
             VisibilityMap visibleMap,
@@ -164,42 +312,7 @@ namespace Funk.Runtime
 
             return count;
         }
-
-        private PlanEntry ConvertToCoreRepresentation(
-            int index,
-            PlanEntry planEntry)
-        {
-            if (planEntry.FunctionPlan != null)
-            {
-                var ast = (AstFunctionEvaluation)planEntry.FunctionPlan.Function;
-                var evaluation = CoreRepresentationFactory.CreateEvaluation(ast.FunctionEvaluation);
-                //  Imports
-                var visibilityMaps = ast.ImportStatements
-                    .Select(i => i.ModuleName)
-                    .Select(n => _moduleMap[n])
-                    .Prepend(planEntry.VisibilityMap);
-                var visibleMap = VisibilityMap.Merge(visibilityMaps);
-                var newVisibleMap = CreateEntriesForDeclarations(
-                    ast.Declarations,
-                    visibleMap).ResultingVisibilityMap;
-                //  Override entry
-                planEntry = new PlanEntry(
-                    newVisibleMap,
-                    new(planEntry.FunctionPlan.Parameters, evaluation),
-                    null);
-                _planEntries[index] = planEntry;
-
-                return planEntry;
-            }
-            else if (planEntry.FunkType != null)
-            {
-                throw new NotImplementedException();
-            }
-            else
-            {
-                throw new NotSupportedException();
-            }
-        }
+        #endregion
 
         private ModuleVisibilityMap CreateEntriesForDeclarations(
             IEnumerable<DeclarationNode> declarationNodes,
@@ -286,128 +399,5 @@ namespace Funk.Runtime
                     throw new FunkException($"Type '{typeName}' is not supported");
             }
         }
-
-        #region Bind functions
-        private PlanEntry BindFunctions(int index, PlanEntry planEntry)
-        {
-            var parameterMap = planEntry.FunctionPlan!.Parameters
-                .ToDictionary(p => p.Name);
-            var boundFunction = planEntry.FunctionPlan!.Function.Visit(
-                p => p,
-                ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
-                unbound => BindFunction(unbound, planEntry.VisibilityMap, parameterMap),
-                boundFunction => boundFunction,
-                boundParameter => boundParameter);
-
-            //  Override entry
-            planEntry = new PlanEntry(
-                _planEntries[index].VisibilityMap,
-                new(planEntry.FunctionPlan!.Parameters, boundFunction),
-                null);
-            _planEntries[index] = planEntry;
-
-            return planEntry;
-        }
-
-        private FunctionEvaluationBase BindFunction(
-            UnboundFunctionEvaluation unbound,
-            VisibilityMap visibilityMap,
-            IDictionary<string, FunctionParameterDeclaration> parameterMap)
-        {
-            if (visibilityMap.Map.TryGetValue(unbound.FunctionName, out var indexStack))
-            {
-                if (indexStack.IsEmpty)
-                {
-                    throw new InvalidOperationException("Stack should never be empty");
-                }
-                else
-                {
-                    var functionIndex = indexStack.Peek();
-
-                    return new BoundFunctionEvaluation(functionIndex, unbound.Parameters);
-                }
-            }
-            else if (parameterMap.TryGetValue(unbound.FunctionName, out var parameter))
-            {
-                if (unbound.Parameters == null || unbound.Parameters.Count == 0)
-                {
-                    return new BoundParameterEvaluation(parameter.Name);
-                }
-                else
-                {
-                    throw new FunkException(
-                        $"Unbound function '{unbound.FunctionName}' is a parameter and " +
-                        $"can't take parameters");
-                }
-            }
-            else
-            {
-                throw new FunkException(
-                    $"Function '{unbound.FunctionName}' is not defined in the current scope");
-            }
-        }
-        #endregion
-
-        #region Evaluate Functions
-        private PlanEntry EvaluateFunctions(
-            int index,
-            PlanEntry planEntry)
-        {
-            var evaluatedFunction = planEntry.FunctionPlan!.Function.Visit(
-                p => p,
-                ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
-                unbound => throw new InvalidOperationException(
-                    "Shouldn't have unbound functions at this point"),
-                boundFunction => EvaluateFunctions(boundFunction),
-                boundParameter => boundParameter);
-
-            //  Override entry
-            planEntry = new PlanEntry(
-                _planEntries[index].VisibilityMap,
-                new(planEntry.FunctionPlan!.Parameters, evaluatedFunction),
-                null);
-            _planEntries[index] = planEntry;
-
-            return planEntry;
-        }
-
-        private FunctionEvaluationBase EvaluateFunctions(BoundFunctionEvaluation bound)
-        {
-            var referencedEntry = EvaluateInternal(bound.FunctionIndex);
-
-            if (bound.ParameterValues == null || bound.ParameterValues.Count == 0)
-            {
-                return referencedEntry.FunctionPlan!.Function;
-            }
-            else
-            {   //  Actually evaluate, i.e. substitute parameters
-                if (bound.ParameterValues.Count != referencedEntry.FunctionPlan!.Parameters.Count)
-                {
-                    throw new FunkException(
-                        $"Function at index {bound.FunctionIndex} expects " +
-                        $"{referencedEntry.FunctionPlan!.Parameters.Count} parameters, but " +
-                        $"was called with {bound.ParameterValues.Count}");
-                }
-                else
-                {
-                    var parameterMap = referencedEntry.FunctionPlan!.Parameters
-                        .Select(p => p.Name)
-                        .Zip(
-                        bound.ParameterValues,
-                        (name, value) => KeyValuePair.Create(name, value))
-                        .ToDictionary();
-                    var evaluatedFunction = referencedEntry.FunctionPlan!.Function.Visit(
-                        p => p,
-                        ast => throw new InvalidOperationException("Shouldn't have AST at this point"),
-                        unbound => throw new InvalidOperationException(
-                            "Shouldn't have unbound functions at this point"),
-                        boundFunction => boundFunction,
-                        boundParameter => parameterMap[boundParameter.ParameterName]);
-
-                    return evaluatedFunction;
-                }
-            }
-        }
-        #endregion
     }
 }
